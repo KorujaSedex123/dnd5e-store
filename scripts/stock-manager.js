@@ -10,7 +10,7 @@ import { MODULE_ID, RARITY_KEYS } from "./store-constants.js";
 import { queryDecrementStock, queryIncrementStock } from "./socket.js";
 
 /**
- * StockManager - Manages the limited stock system.
+ * StockManager - Manages the limited stock system and vendor gold reserve.
  * Uses Actor Flags on the configured Group / Party Actor to store stock data.
  * Stock writes are delegated to the GM via the query system (socket.js).
  * Players do NOT need Owner permission on the Party Actor.
@@ -111,6 +111,20 @@ export class StockManager {
     }
 
     /**
+     * Returns the full sanitized stock map (`{ [sanitizedUuid]: { stockpile } }`) for
+     * the active profile so callers can read stock once per render instead of per item.
+     * @returns {Object}
+     */
+    static getStockMap() {
+        if (!this.isStockEnabled()) return {};
+
+        const actor = this.getStoreActor();
+        if (!actor) return {};
+
+        return actor.getFlag(MODULE_ID, `${this.getStockKey()}.items`) || {};
+    }
+
+    /**
      * Gets the current stock quantity for an item.
      * @param {string} itemUuid - Item UUID
      * @returns {number|null} Quantity (null = unlimited)
@@ -118,10 +132,7 @@ export class StockManager {
     static getStock(itemUuid) {
         if (!this.isStockEnabled()) return null;
 
-        const actor = this.getStoreActor();
-        if (!actor) return null;
-
-        const stockData = actor.getFlag(MODULE_ID, `${this.getStockKey()}.items`) || {};
+        const stockData = this.getStockMap();
         const key = this.sanitizeKey(itemUuid);
         const itemStock = stockData[key];
 
@@ -137,10 +148,7 @@ export class StockManager {
     static isUnlimited(itemUuid) {
         if (!this.isStockEnabled()) return false;
 
-        const actor = this.getStoreActor();
-        if (!actor) return false;
-
-        const stockData = actor.getFlag(MODULE_ID, `${this.getStockKey()}.items`) || {};
+        const stockData = this.getStockMap();
         const key = this.sanitizeKey(itemUuid);
         const itemStock = stockData[key];
 
@@ -166,7 +174,7 @@ export class StockManager {
         try {
             const key = this.sanitizeKey(itemUuid);
             const stockKey = this.getStockKey();
-            const stockItems = actor.getFlag(MODULE_ID, `${stockKey}.items`) || {};
+            const stockItems = foundry.utils.deepClone(actor.getFlag(MODULE_ID, `${stockKey}.items`) || {});
             const existingRestock = stockItems[key]?.stockpile?.r;
 
             stockItems[key] = {
@@ -353,6 +361,50 @@ export class StockManager {
         } catch (err) {
             console.error(`${MODULE_ID} | Error during full restock:`, err);
         }
+    }
+
+    /**
+     * Clears the orphaned stock flag bucket for a deleted profile on the Party Actor (GM only).
+     * @param {string} profileName
+     * @returns {Promise<boolean>}
+     */
+    static async clearProfileStock(profileName) {
+        if (!game.user.isGM || !profileName) return false;
+
+        const actor = this.getStoreActor();
+        if (!actor) return false;
+
+        try {
+            const safeProfile = String(profileName).replace(/[^a-zA-Z0-9_-]/g, "_");
+            const stockKey = `stock_${safeProfile}`;
+            await actor.unsetFlag(MODULE_ID, stockKey);
+            return true;
+        } catch (err) {
+            console.error(`${MODULE_ID} | Error clearing stock for profile "${profileName}":`, err);
+            return false;
+        }
+    }
+
+    /**
+     * Returns the current vendor gold reserve in integer copper pieces.
+     * @returns {number}
+     */
+    static getVendorReserve() {
+        return Math.max(0, Number(game.settings.get(MODULE_ID, "vendorGoldReserve")) || 0);
+    }
+
+    /**
+     * Adjusts the vendor gold reserve by `deltaCp` (clamped >= 0) - GM only.
+     * @param {number} deltaCp - Amount in cp to add (positive) or subtract (negative)
+     * @returns {Promise<number>} Updated reserve in integer cp
+     */
+    static async adjustVendorReserve(deltaCp) {
+        if (!game.user.isGM) return this.getVendorReserve();
+        const current = this.getVendorReserve();
+        const delta = Math.round(Number(deltaCp) || 0);
+        const next = Math.max(0, current + delta);
+        await game.settings.set(MODULE_ID, "vendorGoldReserve", next);
+        return next;
     }
 
     /**

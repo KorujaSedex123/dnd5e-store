@@ -69,7 +69,7 @@ jobs:
           # Files go at the zip root, with no wrapper folder: hosts with their own
           # extractor don't search subfolders for module.json the
           # way Foundry's installer does.
-          zip -r module.zip module.json LICENSE scripts styles templates assets packs -x 'packs/_source/*'
+          zip -r module.zip module.json LICENSE scripts styles templates assets lang packs -x 'packs/_source/*'
 
       - name: Create GitHub release
         if: steps.check.outputs.new == 'true'

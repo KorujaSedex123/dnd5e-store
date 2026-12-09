@@ -7,6 +7,7 @@
  */
 
 import { StockManager } from "./stock-manager.js";
+import { CompendiumCache } from "./item-catalog.js";
 import {
     MODULE_ID,
     STANDARD_CATEGORIES,
@@ -14,7 +15,7 @@ import {
     RARITY_KEYS,
     RARITY_CONFIG,
     DEFAULT_ALLOWED_RARITIES,
-    EXCLUDED_SYSTEM_PACKS,
+    getExcludedSystemPacks,
     CATEGORY_ICONS,
     VENDOR_RELATION_LEVELS
 } from "./store-constants.js";
@@ -27,6 +28,8 @@ import {
     classifyItemCategory,
     isArmorItem,
     getItemRarity,
+    formatInputPrice,
+    parsePriceInput,
     showStoreDialog
 } from "./store-utils.js";
 import {
@@ -101,13 +104,18 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const customTabRarityGroup = game.settings.get(MODULE_ID, "customTabRarityGroup");
         const useDefaultCompendiums = game.settings.get(MODULE_ID, "useDefaultCompendiums");
 
-        // Ruleset & Currency Settings
+        // Ruleset, Currency, Stacking & Merchant Reserve Settings
+        const rulesVersion = getDnD5eRulesVersion();
         const currencyMode = game.settings.get(MODULE_ID, "currencyMode") || "all";
         const singleCurrency = game.settings.get(MODULE_ID, "singleCurrency") || "gp";
         const includeElectrum = game.settings.get(MODULE_ID, "includeElectrum") ?? false;
         const useRarityFallbackPrices = game.settings.get(MODULE_ID, "useRarityFallbackPrices") ?? true;
+        const stackPurchases = game.settings.get(MODULE_ID, "stackPurchases") ?? true;
+        const vendorGoldEnabled = game.settings.get(MODULE_ID, "vendorGoldEnabled") ?? false;
+        const vendorGoldReserve = game.settings.get(MODULE_ID, "vendorGoldReserve") ?? 0;
+        const vendorGoldReserveInput = formatInputPrice(vendorGoldReserve);
         const currencyOptions = CURRENCY_KEYS.map(k => ({ key: k, label: CURRENCY_LABELS[k] }));
-        const rulesVersionLabel = getDnD5eRulesVersion() === "legacy" ? "2014 (Legacy)" : "2024 (Modern)";
+        const rulesVersionLabel = rulesVersion === "legacy" ? "2014 (Legacy)" : "2024 (Modern)";
         const defaultPackNames = getDefaultCompendiumPacks().join(", ");
 
         // Epic Settings
@@ -134,10 +142,18 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             .map(a => ({ id: a.id, name: a.name }))
             .sort((a, b) => a.name.localeCompare(b.name));
 
-        // Filter packs that have at least one valid item type
+        // Linked NPC Actor list for Token HUD shop button
+        const vendorActorId = game.settings.get(MODULE_ID, "vendorActorId") || "";
+        const vendorNpcActors = game.actors
+            .filter(a => a.type === "npc")
+            .map(a => ({ id: a.id, name: a.name }))
+            .sort((a, b) => a.name.localeCompare(b.name));
+
+        // Filter packs that have at least one valid item type (only exclude active ruleset defaults + non-shop packs)
         const validItemTypes = getValidItemTypes();
+        const excludedPacks = getExcludedSystemPacks(rulesVersion);
         const candidatePacks = game.packs.filter(p =>
-            p.documentName === "Item" && !EXCLUDED_SYSTEM_PACKS.includes(p.collection)
+            p.documentName === "Item" && !excludedPacks.includes(p.collection)
         );
 
         const availablePacks = [];
@@ -292,6 +308,12 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             currencyOptions,
             includeElectrum,
             useRarityFallbackPrices,
+            stackPurchases,
+            vendorGoldEnabled,
+            vendorGoldReserve,
+            vendorGoldReserveInput,
+            vendorActorId,
+            vendorNpcActors,
             rulesVersionLabel,
             defaultPackNames,
             priceModifier: priceMod,
@@ -464,7 +486,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             });
         });
 
-        // Toggle Card Visual (Stock, Rarity Group, Charisma, etc.)
+        // Toggle Card Visual (Stock, Rarity Group, Charisma, Stack Purchases, Merchant Reserve, etc.)
         const toggleCards = html.querySelectorAll(".stock-toggle-card");
         toggleCards.forEach(card => {
             card.addEventListener("click", (e) => {
@@ -569,38 +591,47 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             });
         });
 
-        // Vendor tab: update price effect badge (and total if charisma enabled) when relation dropdown changes
+        // Vendor tab: update Rel. Bonus and Total columns when relation dropdown or modifier % inputs change
+        const refreshRelationRow = (select) => {
+            const actorId = select.dataset.actorId;
+            const level = parseInt(select.value) || 0;
+            const effectEl = html.querySelector(`.vendor-relation-effect[data-actor-id="${actorId}"]`);
+            if (!effectEl) return;
+
+            const pctInput = html.querySelector(`.vendor-relation-pct-input[data-level="${level}"]`);
+            const pct = pctInput ? (parseInt(pctInput.value) || 0) : 0;
+
+            const relBadge = formatRelationBadge(level, pct);
+            effectEl.textContent = relBadge.text;
+            effectEl.className = `vendor-relation-effect ${relBadge.className}`;
+
+            const row = select.closest(".vendor-relation-row");
+            if (!row || !row.classList.contains("has-charisma")) return;
+            const totalEl = row.querySelector(".vr-col-total .vendor-relation-effect");
+            if (!totalEl) return;
+
+            const source = charismaSourceSelect?.value || "cha";
+            const actor = game.actors.get(actorId);
+            const rowCharismaValue = actor
+                ? getActorNegotiationScore(actor, source)
+                : (parseFloat(row.dataset.charismaValue) || 0);
+            const currentMod = parseFloat(charismaModifierInput?.value) || 0;
+            const combinedMultiplier = getRelationMultiplier(level, pct)
+                * getCharismaMultiplier(rowCharismaValue, currentMod);
+            const totalBadge = formatTotalBadge((combinedMultiplier - 1) * 100);
+            totalEl.textContent = totalBadge.text;
+            totalEl.className = `vendor-relation-effect ${totalBadge.className}`;
+        };
+
         const relationSelects = html.querySelectorAll(".vendor-relation-select");
         relationSelects.forEach(select => {
-            select.addEventListener("change", (e) => {
-                const actorId = e.target.dataset.actorId;
-                const level = parseInt(e.target.value) ?? 0;
-                const effectEl = html.querySelector(`.vendor-relation-effect[data-actor-id="${actorId}"]`);
-                if (!effectEl) return;
+            select.addEventListener("change", () => refreshRelationRow(select));
+        });
 
-                const pctInput = html.querySelector(`.vendor-relation-pct-input[data-level="${level}"]`);
-                const pct = pctInput ? (parseInt(pctInput.value) || 0) : 0;
-
-                const relBadge = formatRelationBadge(level, pct);
-                effectEl.textContent = relBadge.text;
-                effectEl.className = `vendor-relation-effect ${relBadge.className}`;
-
-                const row = e.target.closest(".vendor-relation-row");
-                if (!row || !row.classList.contains("has-charisma")) return;
-                const totalEl = row.querySelector(".vr-col-total .vendor-relation-effect");
-                if (!totalEl) return;
-
-                const source = charismaSourceSelect?.value || "cha";
-                const actor = game.actors.get(actorId);
-                const rowCharismaValue = actor
-                    ? getActorNegotiationScore(actor, source)
-                    : (parseFloat(row.dataset.charismaValue) || 0);
-                const currentMod = parseFloat(charismaModifierInput?.value) || 0;
-                const combinedMultiplier = getRelationMultiplier(level, pct)
-                    * getCharismaMultiplier(rowCharismaValue, currentMod);
-                const totalBadge = formatTotalBadge((combinedMultiplier - 1) * 100);
-                totalEl.textContent = totalBadge.text;
-                totalEl.className = `vendor-relation-effect ${totalBadge.className}`;
+        const relationPctInputs = html.querySelectorAll(".vendor-relation-pct-input[data-level]");
+        relationPctInputs.forEach(pctInput => {
+            pctInput.addEventListener("input", () => {
+                relationSelects.forEach(select => refreshRelationRow(select));
             });
         });
 
@@ -671,9 +702,6 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this._updateBulkCheckboxes(html);
     }
 
-    /**
-     * Filters category options based on item types available in the selected compendium.
-     */
     async _filterCategoryOptions(packSelect) {
         const packId = packSelect.value;
         const row = packSelect.closest(".compendium-row");
@@ -753,11 +781,6 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
-    /**
-     * Recalculates and re-renders the Charisma/Persuasion and Total columns in the
-     * Character Relationships section without requiring a full re-render.
-     * @param {HTMLElement} html
-     */
     _refreshCharismaColumns(html) {
         const charismaToggleCb = html.querySelector("#charismaEnabledCard input[type='checkbox']");
         const charismaModInput = html.querySelector("#charismaModifierInput");
@@ -823,9 +846,6 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
-    /**
-     * Handles opening the instructions journal from Config.
-     */
     async _onOpenInstructions(event, target) {
         const uuid = "Compendium.dnd5e-store.journals.JournalEntry.fIXCeXWeDbAu3uFg.JournalEntryPage.bbQY9zgHxE3hTplw";
         const page = await fromUuid(uuid);
@@ -955,9 +975,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const useDefaultCompendiums = game.settings.get(MODULE_ID, "useDefaultCompendiums");
         if (useDefaultCompendiums) {
             for (const packId of [...new Set(getDefaultCompendiumPacks())]) {
-                const pack = game.packs.get(packId);
-                if (!pack) continue;
-                const docs = await pack.getDocuments();
+                const docs = await CompendiumCache.getPackDocuments(packId);
                 for (const doc of docs) {
                     if (!validTypes.includes(doc.type)) continue;
                     if (seenUuids.has(doc.uuid)) continue;
@@ -974,9 +992,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const customCompendiums = game.settings.get(MODULE_ID, "customCompendiums") || [];
         for (const custom of customCompendiums) {
             if (!custom?.pack || !custom?.category) continue;
-            const pack = game.packs.get(custom.pack);
-            if (!pack) continue;
-            const docs = await pack.getDocuments();
+            const docs = await CompendiumCache.getPackDocuments(custom.pack);
             for (const doc of docs) {
                 if (!_matchesCustomCategory(doc, custom.category)) continue;
                 if (seenUuids.has(doc.uuid)) continue;
@@ -1045,7 +1061,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         await game.settings.set(MODULE_ID, "customTabRarityGroup", Boolean(expanded.customTabRarityGroup));
         await game.settings.set(MODULE_ID, "useDefaultCompendiums", expanded.useDefaultCompendiums !== false);
 
-        // Ruleset & Currency settings
+        // Ruleset, Currency, Stacking & Merchant Reserve settings
         if (expanded.currencyMode) {
             await game.settings.set(MODULE_ID, "currencyMode", expanded.currencyMode);
         }
@@ -1057,6 +1073,18 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         if (expanded.hasOwnProperty("useRarityFallbackPrices")) {
             await game.settings.set(MODULE_ID, "useRarityFallbackPrices", Boolean(expanded.useRarityFallbackPrices));
+        }
+        if (expanded.hasOwnProperty("stackPurchases")) {
+            await game.settings.set(MODULE_ID, "stackPurchases", Boolean(expanded.stackPurchases));
+        }
+        if (expanded.hasOwnProperty("vendorGoldEnabled")) {
+            await game.settings.set(MODULE_ID, "vendorGoldEnabled", Boolean(expanded.vendorGoldEnabled));
+        }
+        if (expanded.hasOwnProperty("vendorGoldReserve")) {
+            const parsedReserve = parsePriceInput(expanded.vendorGoldReserve);
+            if (parsedReserve !== null && parsedReserve >= 0) {
+                await game.settings.set(MODULE_ID, "vendorGoldReserve", parsedReserve);
+            }
         }
 
         await game.settings.set(MODULE_ID, "priceModifier", expanded.priceModifier);
@@ -1081,10 +1109,31 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             await game.settings.set(MODULE_ID, "customCompendiums", compendiumArray);
         }
 
-        // Vendor settings
+        // Vendor settings + Linked NPC Actor flag sync
         await game.settings.set(MODULE_ID, "vendorName", expanded.vendorName || "");
         await game.settings.set(MODULE_ID, "vendorDescription", expanded.vendorDescription || "");
         await game.settings.set(MODULE_ID, "vendorImage", expanded.vendorImage || "");
+
+        const prevVendorActorId = game.settings.get(MODULE_ID, "vendorActorId") || "";
+        const nextVendorActorId = expanded.vendorActorId || "";
+        if (prevVendorActorId !== nextVendorActorId) {
+            if (prevVendorActorId) {
+                const prevNpc = game.actors.get(prevVendorActorId);
+                if (prevNpc) await prevNpc.unsetFlag(MODULE_ID, "profileName").catch(() => {});
+            }
+            if (nextVendorActorId) {
+                const nextNpc = game.actors.get(nextVendorActorId);
+                const activeProfile = game.settings.get(MODULE_ID, "currentProfile") || "Default";
+                if (nextNpc) await nextNpc.setFlag(MODULE_ID, "profileName", activeProfile).catch(() => {});
+            }
+            await game.settings.set(MODULE_ID, "vendorActorId", nextVendorActorId);
+        } else if (nextVendorActorId) {
+            const npc = game.actors.get(nextVendorActorId);
+            const activeProfile = game.settings.get(MODULE_ID, "currentProfile") || "Default";
+            if (npc && npc.getFlag(MODULE_ID, "profileName") !== activeProfile) {
+                await npc.setFlag(MODULE_ID, "profileName", activeProfile).catch(() => {});
+            }
+        }
 
         const relationLevels = {
             "-2": parseInt(expanded.vendorRelationLevels?.["-2"]) || 25,

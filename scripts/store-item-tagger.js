@@ -22,6 +22,20 @@ import {
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 /**
+ * Formats an item's current native `system.price` for display in folder-batch mode.
+ * @param {Item} item
+ * @returns {string}
+ */
+function _formatCurrentPriceLabel(item) {
+    const val = item?.system?.price?.value;
+    if (val === undefined || val === null || val === "") return "—";
+    const num = Number(val);
+    if (!Number.isFinite(num)) return "—";
+    const denom = String(item.system?.price?.denomination || "gp").toLowerCase();
+    return `${num} ${denom}`;
+}
+
+/**
  * Store Item Tagger Application
  * Allows dragging and dropping items or folders to edit their Store metadata:
  * - Price: writes native `system.price.value` & `system.price.denomination`
@@ -55,7 +69,7 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
             icon: "fas fa-tags",
             resizable: true
         },
-        position: { width: 420, height: "auto" },
+        position: { width: 440, height: "auto" },
         classes: ["dnd5e-store-tagger"],
         actions: {
             saveTags: StoreItemTagger.prototype._onSaveTags,
@@ -78,12 +92,27 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
      * @returns {Promise<object>} Template context
      */
     async _prepareContext(options) {
+        const folderItemViews = this.folderItems.map(item => {
+            const rarity = getItemRarity(item);
+            return {
+                uuid: item.uuid,
+                name: item.name,
+                img: item.img,
+                type: item.type,
+                currentPriceLabel: _formatCurrentPriceLabel(item),
+                currentRarityLabel: RARITY_CONFIG[rarity]?.label ?? rarity
+            };
+        });
+
+        const hasPriceValue = this.tags.priceValue !== null && this.tags.priceValue !== undefined;
+
         return {
             item: this.item,
             tags: this.tags,
             hasItem: !!this.item,
-            folderItems: this.folderItems,
-            hasFolderItems: this.folderItems.length > 0,
+            hasPriceValue,
+            folderItems: folderItemViews,
+            hasFolderItems: folderItemViews.length > 0,
             rarityOptions: RARITY_KEYS.map(k => RARITY_CONFIG[k]),
             currencyOptions: CURRENCY_KEYS.map(k => ({ key: k, label: CURRENCY_LABELS[k] }))
         };
@@ -127,7 +156,7 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
 
             const pricePreview = html.querySelector(".preview-price");
             if (pricePreview) {
-                pricePreview.textContent = (price !== undefined && price !== "")
+                pricePreview.textContent = (price !== undefined && price !== null && String(price).trim() !== "")
                     ? `Price: ${price} ${denom}`
                     : "(not set)";
             }
@@ -178,10 +207,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         if (headerTextInput) syncBatchElements(headerModeSelect, [headerTextInput]);
     }
 
-    /**
-     * Handles drop events on the drop zone and item preview areas.
-     * @param {DragEvent} event - The native DOM drag event
-     */
     async _onDrop(event) {
         event.preventDefault();
         const dropZone = this.element.querySelector(".drop-zone");
@@ -199,10 +224,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    /**
-     * Handles a single Item drop — loads the item and enters single-item edit mode.
-     * @param {{type: string, uuid: string}} data
-     */
     async _onDropItem(data) {
         const item = await fromUuid(data.uuid);
         if (!item) return;
@@ -219,11 +240,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    /**
-     * Handles a Folder drop — loads immediate children filtered by valid item types
-     * and enters folder-batch edit mode. Supports both world and compendium folders.
-     * @param {{type: string, uuid: string}} data
-     */
     async _onDropFolder(data) {
         const folder = await fromUuid(data.uuid);
         if (!folder) return;
@@ -250,10 +266,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    /**
-     * Reads native D&D 5e price/rarity and module header flag into local tag state.
-     * @param {Item} item - The item document
-     */
     _parseTags(item) {
         const rawVal = item.system?.price?.value;
         this.tags.priceValue = (rawVal !== undefined && rawVal !== null && rawVal !== "")
@@ -265,11 +277,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         this.tags.header = item.getFlag(MODULE_ID, STORE_FLAGS.header) ?? null;
     }
 
-    /**
-     * Writes store metadata to the item(s). Dispatches to single-item or folder-batch path.
-     * @param {Event} event
-     * @param {HTMLElement} target
-     */
     async _onSaveTags(event, target) {
         const formData = new FormData(event.target.closest("form"));
 
@@ -314,15 +321,13 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    /**
-     * Writes native price (`system.price`), native rarity (`system.rarities`),
-     * and module header flag to the loaded single item.
-     * @param {number} newPriceValue
-     * @param {string} newPriceDenom
-     * @param {string|null} newRarity
-     * @param {string|null} newHeader
-     */
     async _saveSingleItemTags(newPriceValue, newPriceDenom, newRarity, newHeader) {
+        const pack = this.item?.pack ? game.packs.get(this.item.pack) : null;
+        if (pack?.locked) {
+            ui.notifications.warn("This compendium is locked. Unlock it before editing item metadata.");
+            return;
+        }
+
         const updateData = {
             "system.price.value": newPriceValue ?? 0,
             "system.price.denomination": newPriceDenom,
@@ -349,13 +354,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    /**
-     * Writes tags to all checked items in folder-batch mode using a single batched update.
-     * @param {number|undefined} newPriceValue
-     * @param {string} newPriceDenom
-     * @param {string|null} newRarity - Rarity key, "none"/"mundane" to clear, or null to leave unchanged
-     * @param {string|null|undefined} newHeader
-     */
     async _saveFolderTags(newPriceValue, newPriceDenom, newRarity, newHeader) {
         const checkedUuids = new Set(
             [...this.element.querySelectorAll(".folder-item-list input[type=checkbox]:checked")]
@@ -365,6 +363,13 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         const activeItems = this.folderItems.filter(i => checkedUuids.has(i.uuid));
         if (!activeItems.length) {
             ui.notifications.warn("No items are checked.");
+            return;
+        }
+
+        const firstItem = activeItems[0];
+        const pack = firstItem.pack ? game.packs.get(firstItem.pack) : null;
+        if (pack?.locked) {
+            ui.notifications.warn("This compendium is locked. Unlock it before editing item metadata.");
             return;
         }
 
@@ -396,7 +401,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
             return u;
         });
 
-        const firstItem = activeItems[0];
         const context = firstItem.pack ? { pack: firstItem.pack } : {};
 
         await Item.implementation.updateDocuments(updates, context);
@@ -404,9 +408,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    /**
-     * Clears single-item mode and returns to the empty drop zone.
-     */
     _onClearItem() {
         this.item = null;
         this.tags = { priceValue: null, priceDenomination: "gp", rarity: "mundane", header: null };
@@ -414,9 +415,6 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    /**
-     * Clears folder-batch mode and returns to the empty drop zone.
-     */
     _onClearFolder() {
         this.folderItems = [];
         this.render();

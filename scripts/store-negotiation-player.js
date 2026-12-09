@@ -10,6 +10,7 @@
  * Player-side negotiation window for the D&D 5e Store.
  * Opens when a player initiates a price bargain. Reacts to Party (Group) Actor flag
  * changes (via the updateActor hook) to reflect GM responses in real time.
+ * Supports D&D 5e Persuasion / Deception / Intimidation haggle rolls.
  * Closing this window cancels the negotiation.
  */
 
@@ -23,9 +24,20 @@ import {
     formatInputPrice,
     parsePriceInput
 } from "./store-utils.js";
-import { queryCancelNegotiation, queryAcceptCounter, querySubmitFinalOffer } from "./socket.js";
+import {
+    queryCancelNegotiation,
+    queryAcceptCounter,
+    querySubmitFinalOffer,
+    queryRecordNegotiationRoll
+} from "./socket.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
+
+const SKILL_FALLBACK_LABELS = {
+    per: "Persuasion",
+    dec: "Deception",
+    itm: "Intimidation"
+};
 
 export class PlayerNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
@@ -40,7 +52,8 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
         classes:  ["dnd5e-store-negotiation-player"],
         actions: {
             acceptCounter: PlayerNegotiationApp.prototype._onAcceptCounter,
-            submitFinal:   PlayerNegotiationApp.prototype._onSubmitFinal
+            submitFinal:   PlayerNegotiationApp.prototype._onSubmitFinal,
+            rollSkill:     PlayerNegotiationApp.prototype._onRollSkill
         }
     };
 
@@ -112,6 +125,7 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
             type:             flag.type      ?? this.options.type,
             playerOffer:      flag.playerOffer ?? null,
             gmCounter,
+            skillRoll:        flag.skillRoll ?? null,
             finalInputValue:  formatInputPrice(gmCounter ?? basePrice),
             currency:         getSystemCurrency(),
             currencyMode:     getCurrencyMode(),
@@ -124,6 +138,42 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
     // ---------------------------------------------------------------
     // Actions
     // ---------------------------------------------------------------
+
+    async _onRollSkill(event, target) {
+        const skill = target.dataset.skill;
+        if (!skill) return;
+
+        const partyActor = this._getPartyActor();
+        const flag = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        if (!flag?.active || flag.skillRoll) return;
+
+        const actor = game.user.character;
+        if (!actor) return ui.notifications.error("You need an assigned character to roll a skill check.");
+
+        if (typeof actor.rollSkill !== "function") {
+            return ui.notifications.warn("Skill rolling is unavailable on this actor.");
+        }
+
+        try {
+            const rolls = await actor.rollSkill({ skill });
+            const roll = Array.isArray(rolls) ? rolls[0] : rolls;
+            const total = roll?.total;
+            if (total === undefined || total === null) return;
+
+            const rawLabel = CONFIG?.DND5E?.skills?.[skill]?.label;
+            const label = rawLabel
+                ? (game.i18n?.localize?.(rawLabel) ?? rawLabel)
+                : (SKILL_FALLBACK_LABELS[skill] || skill);
+
+            const result = await queryRecordNegotiationRoll({ skill, label, total });
+            if (!result.ok) {
+                ui.notifications.error(`${MODULE_ID} | Could not record skill check: ${result.reason}`);
+            }
+        } catch (err) {
+            console.error(`${MODULE_ID} | PlayerNegotiationApp._onRollSkill failed:`, err);
+            ui.notifications.error("Could not complete the skill check.");
+        }
+    }
 
     async _onAcceptCounter(event, target) {
         const partyActor = this._getPartyActor();
@@ -214,14 +264,15 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
             body        = `The negotiation for <strong>${itemName}</strong> was cancelled.`;
         }
 
+        const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;
         const chatData = {
             content: buildChatCard({ title, borderColor, body }),
-            speaker: ChatMessage.getSpeaker({ actor: game.user.character })
+            speaker: ChatMessageCls.getSpeaker({ actor: game.user.character })
         };
         const whisperTo = getChatWhisperRecipients();
         if (whisperTo) chatData.whisper = whisperTo;
 
-        await foundry.documents.ChatMessage.create(chatData);
+        await ChatMessageCls.create(chatData);
     }
 
     _getPartyActor() {

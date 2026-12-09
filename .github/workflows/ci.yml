@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Syntax check JavaScript files
+        run: |
+          for f in scripts/*.js tools/build-packs.mjs; do
+            node --check "$f"
+          done
+
+      - name: Validate JSON files
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            function walk(dir) {
+              let out = [];
+              for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, e.name);
+                if (e.isDirectory()) out = out.concat(walk(full));
+                else if (e.name.endsWith(".json")) out.push(full);
+              }
+              return out;
+            }
+            const files = ["module.json", ...walk("lang"), ...walk(path.join("packs", "_source"))];
+            for (const f of files) {
+              JSON.parse(fs.readFileSync(f, "utf8"));
+            }
+            console.log(`Validated ${files.length} JSON files.`);
+          '
+
+      - name: Verify lang key parity
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const en = JSON.parse(fs.readFileSync("lang/en.json", "utf8"));
+            const pt = JSON.parse(fs.readFileSync("lang/pt-BR.json", "utf8"));
+            function flatten(obj, prefix = "") {
+              return Object.entries(obj).flatMap(([k, v]) =>
+                v && typeof v === "object" && !Array.isArray(v)
+                  ? flatten(v, prefix ? `${prefix}.${k}` : k)
+                  : [prefix ? `${prefix}.${k}` : k]
+              );
+            }
+            const enKeys = flatten(en).sort();
+            const ptKeys = flatten(pt).sort();
+            if (JSON.stringify(enKeys) !== JSON.stringify(ptKeys)) {
+              console.error("Language key mismatch between lang/en.json and lang/pt-BR.json");
+              process.exit(1);
+            }
+            console.log(`Language parity OK (${enKeys.length} keys).`);
+          '
+
+      - name: Build compendium packs
+        run: |
+          npm ci
+          npm run pack

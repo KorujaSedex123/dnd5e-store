@@ -8,8 +8,9 @@
 
 /**
  * Query-based inter-client communication for the D&D 5e Store.
- * Delegates all Group / Party Actor writes (stock, funds, negotiations) to the GM client
- * via Foundry's CONFIG.queries system, eliminating race conditions.
+ * Delegates all Group / Party Actor and vendor reserve writes (stock, funds, negotiations)
+ * to the GM client via Foundry's CONFIG.queries system, serialized through a GM write mutex
+ * to eliminate concurrent race conditions.
  *
  * Registered on the `init` hook by module.js on all clients.
  * Handlers only execute on the GM client; players call the exported
@@ -17,21 +18,35 @@
  */
 
 import { StockManager } from "./stock-manager.js";
-import { deductGold, addGold, getActorWealth, getCurrencyMode, removeOneUnit } from "./store-utils.js";
+import { deductGold, addGold, getActorWealth, getCurrencyMode, removeUnits } from "./store-utils.js";
 import { MODULE_ID, NEGOTIATION_FLAG_KEY, NEGOTIATION_STAGES } from "./store-constants.js";
+
+// ---------------------------------------------------------------
+// GM write serialization mutex — prevents concurrent async query
+// handlers from interleaving across `await actor.update()` calls.
+// ---------------------------------------------------------------
+let _gmWriteQueue = Promise.resolve();
+
+function enqueueGmWrite(fn) {
+    const run = _gmWriteQueue.then(fn, fn);
+    _gmWriteQueue = run.catch(() => {});
+    return run;
+}
 
 // ---------------------------------------------------------------
 // Query key constants
 // ---------------------------------------------------------------
 const Q = {
-    decrementStock:    `${MODULE_ID}.decrementStock`,
-    incrementStock:    `${MODULE_ID}.incrementStock`,
-    depositToParty:    `${MODULE_ID}.depositToParty`,
-    withdrawFromParty: `${MODULE_ID}.withdrawFromParty`,
-    sellFromParty:     `${MODULE_ID}.sellFromParty`,
-    startNegotiation:  `${MODULE_ID}.startNegotiation`,
-    gmRespondNeg:      `${MODULE_ID}.gmRespondNeg`,
-    cancelNegotiation: `${MODULE_ID}.cancelNegotiation`,
+    decrementStock:        `${MODULE_ID}.decrementStock`,
+    incrementStock:        `${MODULE_ID}.incrementStock`,
+    depositToParty:        `${MODULE_ID}.depositToParty`,
+    withdrawFromParty:     `${MODULE_ID}.withdrawFromParty`,
+    sellFromParty:         `${MODULE_ID}.sellFromParty`,
+    startNegotiation:      `${MODULE_ID}.startNegotiation`,
+    gmRespondNeg:          `${MODULE_ID}.gmRespondNeg`,
+    cancelNegotiation:     `${MODULE_ID}.cancelNegotiation`,
+    recordNegotiationRoll: `${MODULE_ID}.recordNegotiationRoll`,
+    adjustVendorReserve:   `${MODULE_ID}.adjustVendorReserve`
 };
 
 // ---------------------------------------------------------------
@@ -47,7 +62,7 @@ const Q = {
  */
 export function registerQueryHandlers() {
     // --- Stock: Decrement (buy) ---
-    CONFIG.queries[Q.decrementStock] = async ({ uuid, amount }) => {
+    CONFIG.queries[Q.decrementStock] = ({ uuid, amount }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
         const actor = StockManager.getStoreActor();
@@ -57,7 +72,7 @@ export function registerQueryHandlers() {
 
         const key = StockManager.sanitizeKey(uuid);
         const stockKey = StockManager.getStockKey();
-        const stockData = actor.getFlag(MODULE_ID, `${stockKey}.items`) || {};
+        const stockData = foundry.utils.deepClone(actor.getFlag(MODULE_ID, `${stockKey}.items`) || {});
         const itemStock = stockData[key];
 
         if (!itemStock?.stockpile || itemStock.stockpile.u) return { ok: true };
@@ -78,10 +93,10 @@ export function registerQueryHandlers() {
             console.error(`${MODULE_ID} | decrementStock query failed:`, err);
             return { ok: false, reason: "update_failed" };
         }
-    };
+    });
 
     // --- Stock: Increment (sell) ---
-    CONFIG.queries[Q.incrementStock] = async ({ uuid, amount }) => {
+    CONFIG.queries[Q.incrementStock] = ({ uuid, amount }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
         const actor = StockManager.getStoreActor();
@@ -91,7 +106,7 @@ export function registerQueryHandlers() {
 
         const key = StockManager.sanitizeKey(uuid);
         const stockKey = StockManager.getStockKey();
-        const stockData = actor.getFlag(MODULE_ID, `${stockKey}.items`) || {};
+        const stockData = foundry.utils.deepClone(actor.getFlag(MODULE_ID, `${stockKey}.items`) || {});
         const itemStock = stockData[key];
 
         if (itemStock?.stockpile?.u) return { ok: true };
@@ -115,10 +130,10 @@ export function registerQueryHandlers() {
             console.error(`${MODULE_ID} | incrementStock query failed:`, err);
             return { ok: false, reason: "update_failed" };
         }
-    };
+    });
 
     // --- Party Funds: Deposit ---
-    CONFIG.queries[Q.depositToParty] = async ({ partyActorId, amount }) => {
+    CONFIG.queries[Q.depositToParty] = ({ partyActorId, amount }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
         const partyActor = game.actors.get(partyActorId);
@@ -131,16 +146,16 @@ export function registerQueryHandlers() {
             console.error(`${MODULE_ID} | depositToParty query failed:`, err);
             return { ok: false, reason: "update_failed" };
         }
-    };
+    });
 
     // --- Party Funds: Withdraw ---
-    CONFIG.queries[Q.withdrawFromParty] = async ({ partyActorId, amount }) => {
+    CONFIG.queries[Q.withdrawFromParty] = ({ partyActorId, amount }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
         const partyActor = game.actors.get(partyActorId);
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
 
-        // Re-read balance inside the handler — this is the atomic check
+        // Re-read balance inside the serialized handler — atomic check
         if (getCurrencyMode() !== "disabled") {
             const currentBalance = getActorWealth(partyActor);
             if (currentBalance < amount) return { ok: false, reason: "insufficient_funds" };
@@ -153,13 +168,13 @@ export function registerQueryHandlers() {
             console.error(`${MODULE_ID} | withdrawFromParty query failed:`, err);
             return { ok: false, reason: "update_failed" };
         }
-    };
+    });
 
     // --- Party Inventory: Sell ---
-    // Removes one unit of an item from the Group / Party Actor and credits the sale price
+    // Removes `qty` units of an item from the Group / Party Actor and credits the sale price
     // to the party's own wealth (not the selling player's). Delegated to the GM
     // because players only hold Observer access on the Party Actor.
-    CONFIG.queries[Q.sellFromParty] = async ({ partyActorId, itemId, amount }) => {
+    CONFIG.queries[Q.sellFromParty] = ({ partyActorId, itemId, amount, qty = 1 }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
         const partyActor = game.actors.get(partyActorId);
@@ -169,19 +184,19 @@ export function registerQueryHandlers() {
         if (!item) return { ok: false, reason: "item_not_found" };
 
         try {
-            await removeOneUnit(item);
+            await removeUnits(item, qty);
             await addGold(partyActor, amount);
             return { ok: true };
         } catch (err) {
             console.error(`${MODULE_ID} | sellFromParty query failed:`, err);
             return { ok: false, reason: "update_failed" };
         }
-    };
+    });
 
     // --- Negotiation: Start ---
     // Player initiates a price negotiation. Checks the global lock and writes
     // the initial negotiation state to the Party Actor flags.
-    CONFIG.queries[Q.startNegotiation] = async ({ playerId, playerName, itemUuid, itemId, itemName, basePrice, type, itemSource, playerOffer }) => {
+    CONFIG.queries[Q.startNegotiation] = ({ playerId, playerName, itemUuid, itemId, itemName, basePrice, type, itemSource, playerOffer }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
         if (!game.settings.get(MODULE_ID, "negotiationsEnabled"))
@@ -211,6 +226,7 @@ export function registerQueryHandlers() {
                 playerOffer,
                 gmCounter:   null,
                 agreedPrice: null,
+                skillRoll:   null,
                 stage:       NEGOTIATION_STAGES.PENDING_GM
             });
             return { ok: true };
@@ -218,20 +234,21 @@ export function registerQueryHandlers() {
             console.error(`${MODULE_ID} | startNegotiation query failed:`, err);
             return { ok: false, reason: "update_failed" };
         }
-    };
+    });
 
     // --- Negotiation: GM Respond ---
     // Handles all GM-side responses (counter, accept, reject) and the
     // player's final offer submission, which routes through the GM for the write.
-    CONFIG.queries[Q.gmRespondNeg] = async ({ action, value }) => {
+    CONFIG.queries[Q.gmRespondNeg] = ({ action, value }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
         const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
         const partyActor   = partyActorId ? game.actors.get(partyActorId) : null;
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
 
-        const flag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
-        if (!flag?.active) return { ok: false, reason: "no_active_negotiation" };
+        const rawFlag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        if (!rawFlag?.active) return { ok: false, reason: "no_active_negotiation" };
+        const flag = foundry.utils.deepClone(rawFlag);
 
         try {
             switch (action) {
@@ -294,20 +311,21 @@ export function registerQueryHandlers() {
             console.error(`${MODULE_ID} | gmRespondNeg query failed (action=${action}):`, err);
             return { ok: false, reason: "update_failed" };
         }
-    };
+    });
 
     // --- Negotiation: Cancel ---
     // Clears the active negotiation flag. Called by the player on close,
     // by the GM's force-cancel button, and after purchase execution completes.
-    CONFIG.queries[Q.cancelNegotiation] = async () => {
+    CONFIG.queries[Q.cancelNegotiation] = () => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
         const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
         const partyActor   = partyActorId ? game.actors.get(partyActorId) : null;
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
 
-        const flag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
-        if (!flag?.active) return { ok: true }; // idempotent
+        const rawFlag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        if (!rawFlag?.active) return { ok: true }; // idempotent
+        const flag = foundry.utils.deepClone(rawFlag);
 
         try {
             // Set inactive first so listeners detect stage: CANCELLED before the key is removed.
@@ -322,7 +340,51 @@ export function registerQueryHandlers() {
             console.error(`${MODULE_ID} | cancelNegotiation query failed:`, err);
             return { ok: false, reason: "update_failed" };
         }
-    };
+    });
+
+    // --- Negotiation: Record Skill Roll ---
+    // Persists a player's Persuasion / Deception / Intimidation roll onto the active negotiation flag.
+    CONFIG.queries[Q.recordNegotiationRoll] = ({ skill, label, total }) => enqueueGmWrite(async () => {
+        if (!game.user.isGM) return { ok: false, reason: "not_gm" };
+
+        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
+        const partyActor   = partyActorId ? game.actors.get(partyActorId) : null;
+        if (!partyActor) return { ok: false, reason: "no_party_actor" };
+
+        const rawFlag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        if (!rawFlag?.active) return { ok: false, reason: "no_active_negotiation" };
+        const flag = foundry.utils.deepClone(rawFlag);
+
+        try {
+            await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
+                ...flag,
+                skillRoll: {
+                    skill,
+                    label,
+                    total,
+                    timestamp: Date.now()
+                }
+            });
+            return { ok: true };
+        } catch (err) {
+            console.error(`${MODULE_ID} | recordNegotiationRoll query failed:`, err);
+            return { ok: false, reason: "update_failed" };
+        }
+    });
+
+    // --- Vendor Gold Reserve: Adjust ---
+    // Serializes updates to the world-scoped vendor gold reserve setting.
+    CONFIG.queries[Q.adjustVendorReserve] = ({ deltaCp }) => enqueueGmWrite(async () => {
+        if (!game.user.isGM) return { ok: false, reason: "not_gm" };
+
+        try {
+            const newReserve = await StockManager.adjustVendorReserve(deltaCp);
+            return { ok: true, newReserve };
+        } catch (err) {
+            console.error(`${MODULE_ID} | adjustVendorReserve query failed:`, err);
+            return { ok: false, reason: "update_failed" };
+        }
+    });
 }
 
 // ---------------------------------------------------------------
@@ -334,7 +396,7 @@ export function registerQueryHandlers() {
 /**
  * Requests the GM to decrement stock for an item.
  * @param {string} uuid - Item UUID
- * @param {number} amount - Quantity to decrement
+ * @param {number} [amount=1] - Quantity to decrement
  * @returns {Promise<{ok: boolean, reason?: string}>}
  */
 export async function queryDecrementStock(uuid, amount = 1) {
@@ -344,8 +406,8 @@ export async function queryDecrementStock(uuid, amount = 1) {
 
     const gm = game.users.activeGM;
     if (!gm) {
-        console.warn(`${MODULE_ID} | No active GM. Stock will not be decremented.`);
-        return { ok: true };
+        console.warn(`${MODULE_ID} | No active GM. Cannot decrement limited stock.`);
+        return { ok: false, reason: "no_gm" };
     }
 
     try {
@@ -359,7 +421,7 @@ export async function queryDecrementStock(uuid, amount = 1) {
 /**
  * Requests the GM to increment stock for an item.
  * @param {string} uuid - Item UUID
- * @param {number} amount - Quantity to increment
+ * @param {number} [amount=1] - Quantity to increment
  * @returns {Promise<{ok: boolean, reason?: string}>}
  */
 export async function queryIncrementStock(uuid, amount = 1) {
@@ -369,8 +431,8 @@ export async function queryIncrementStock(uuid, amount = 1) {
 
     const gm = game.users.activeGM;
     if (!gm) {
-        console.warn(`${MODULE_ID} | No active GM. Stock will not be incremented.`);
-        return { ok: true };
+        console.warn(`${MODULE_ID} | No active GM. Cannot increment limited stock.`);
+        return { ok: false, reason: "no_gm" };
     }
 
     try {
@@ -427,23 +489,24 @@ export async function queryWithdrawFromParty(partyActorId, amount) {
 }
 
 /**
- * Requests the GM to remove one unit of an item from the Group / Party Actor and credit
+ * Requests the GM to remove `qty` units of an item from the Group / Party Actor and credit
  * the sale price to the party's wealth.
  * @param {string} partyActorId - Party Actor ID
  * @param {string} itemId - ID of the item to sell from the Party Actor
  * @param {number} amount - Sale price to credit to the party (in cp)
+ * @param {number} [qty=1] - Number of units to remove
  * @returns {Promise<{ok: boolean, reason?: string}>}
  */
-export async function querySellFromParty(partyActorId, itemId, amount) {
+export async function querySellFromParty(partyActorId, itemId, amount, qty = 1) {
     if (game.user.isGM) {
-        return await CONFIG.queries[Q.sellFromParty]({ partyActorId, itemId, amount });
+        return await CONFIG.queries[Q.sellFromParty]({ partyActorId, itemId, amount, qty });
     }
 
     const gm = game.users.activeGM;
     if (!gm) return { ok: false, reason: "no_gm" };
 
     try {
-        return await gm.query(Q.sellFromParty, { partyActorId, itemId, amount }, { timeout: 10000 });
+        return await gm.query(Q.sellFromParty, { partyActorId, itemId, amount, qty }, { timeout: 10000 });
     } catch (err) {
         console.error(`${MODULE_ID} | querySellFromParty timed out or failed:`, err);
         return { ok: false, reason: "timeout" };
@@ -451,7 +514,7 @@ export async function querySellFromParty(partyActorId, itemId, amount) {
 }
 
 // ---------------------------------------------------------------
-// Negotiation query helpers
+// Negotiation & Vendor Reserve query helpers
 // ---------------------------------------------------------------
 
 /**
@@ -536,6 +599,49 @@ export async function queryCancelNegotiation() {
         return await gm.query(Q.cancelNegotiation, {}, { timeout: 10000 });
     } catch (err) {
         console.error(`${MODULE_ID} | queryCancelNegotiation timed out or failed:`, err);
+        return { ok: false, reason: "timeout" };
+    }
+}
+
+/**
+ * Records a player's skill check result (e.g. Persuasion, Deception, Intimidation)
+ * onto the active negotiation flag.
+ * @param {{ skill: string, label: string, total: number }} params
+ * @returns {Promise<{ok: boolean, reason?: string}>}
+ */
+export async function queryRecordNegotiationRoll({ skill, label, total }) {
+    if (game.user.isGM) {
+        return await CONFIG.queries[Q.recordNegotiationRoll]({ skill, label, total });
+    }
+
+    const gm = game.users.activeGM;
+    if (!gm) return { ok: false, reason: "no_gm" };
+
+    try {
+        return await gm.query(Q.recordNegotiationRoll, { skill, label, total }, { timeout: 10000 });
+    } catch (err) {
+        console.error(`${MODULE_ID} | queryRecordNegotiationRoll timed out or failed:`, err);
+        return { ok: false, reason: "timeout" };
+    }
+}
+
+/**
+ * Requests the GM to adjust the vendor's gold reserve by `deltaCp` (positive or negative).
+ * @param {number} deltaCp - Delta in integer cp
+ * @returns {Promise<{ok: boolean, newReserve?: number, reason?: string}>}
+ */
+export async function queryAdjustVendorReserve(deltaCp) {
+    if (game.user.isGM) {
+        return await CONFIG.queries[Q.adjustVendorReserve]({ deltaCp });
+    }
+
+    const gm = game.users.activeGM;
+    if (!gm) return { ok: false, reason: "no_gm" };
+
+    try {
+        return await gm.query(Q.adjustVendorReserve, { deltaCp }, { timeout: 10000 });
+    } catch (err) {
+        console.error(`${MODULE_ID} | queryAdjustVendorReserve timed out or failed:`, err);
         return { ok: false, reason: "timeout" };
     }
 }

@@ -78,6 +78,15 @@ Hooks.once("init", () => {
         default: true
     });
 
+    game.settings.register(MODULE_ID, "stackPurchases", {
+        name: "Stack Purchased Items",
+        hint: "Merge purchased consumables, ammunition, and loot into existing matching stacks on the recipient actor.",
+        scope: "world",
+        config: true,
+        type: Boolean,
+        default: true
+    });
+
     // Sell Ratio: Hidden from sidebar settings; managed within the Store Config UI
     game.settings.register(MODULE_ID, "sellRatio", {
         name: "Sell Ratio",
@@ -176,6 +185,18 @@ Hooks.once("init", () => {
         name: "Vendor Image",
         hint: "Square image displayed next to the vendor name in the player header.",
         scope: "world", config: false, type: String, default: ""
+    });
+    game.settings.register(MODULE_ID, "vendorActorId", {
+        name: "Linked Vendor Actor ID",
+        scope: "world", config: false, type: String, default: ""
+    });
+    game.settings.register(MODULE_ID, "vendorGoldEnabled", {
+        name: "Enable Vendor Gold Reserve",
+        scope: "world", config: false, type: Boolean, default: false
+    });
+    game.settings.register(MODULE_ID, "vendorGoldReserve", {
+        name: "Vendor Gold Reserve (cp)",
+        scope: "world", config: false, type: Number, default: 0
     });
     game.settings.register(MODULE_ID, "vendorRelationships", {
         name: "Vendor Relationships", scope: "world", config: false, type: Object, default: {}
@@ -313,7 +334,7 @@ Hooks.once("init", () => {
         restricted: true
     });
 
-    // Register query handlers for GM-serialized writes (stock, party funds)
+    // Register query handlers for GM-serialized writes (stock, party funds, reserve)
     registerQueryHandlers();
 
     // --- PRELOAD TEMPLATE PARTIALS ---
@@ -370,6 +391,12 @@ function getStoreInstance() {
     return storeInstance;
 }
 
+const debouncedStoreRender = foundry.utils.debounce(() => {
+    if (storeInstance?.rendered) {
+        storeInstance.render();
+    }
+}, 100);
+
 /**
  * Handles the incoming request to open the store (triggered by setting change)
  */
@@ -398,8 +425,19 @@ Hooks.once("ready", async () => {
     }
 
     globalThis.Store = {
-        Open: async () => {
+        /**
+         * Opens the store window for the current user.
+         * GMs may pass `{ profile }` to switch to a named store profile before opening.
+         * @param {object} [options={}]
+         * @param {string} [options.profile] - Profile name to activate (GM only)
+         * @returns {Promise<void>}
+         */
+        Open: async (options = {}) => {
             const app = getStoreInstance();
+
+            if (options?.profile && game.user.isGM) {
+                await app.applyProfileByName(options.profile);
+            }
 
             // LINKED ACTOR CHECK
             if (!game.user.isGM && !game.user.character) {
@@ -423,7 +461,7 @@ Hooks.once("ready", async () => {
                     </div>
                 </div>`;
 
-                const recipients = ChatMessage.getWhisperRecipients("GM").map(u => u.id);
+                const recipients = foundry.documents.ChatMessage.getWhisperRecipients("GM").map(u => u.id);
                 if (!recipients.includes(game.user.id)) recipients.push(game.user.id);
 
                 await foundry.documents.ChatMessage.create({
@@ -477,6 +515,31 @@ Hooks.once("ready", async () => {
                 return ui.notifications.warn("Only GMs can use the Item Tagger.");
             }
             new StoreItemTagger().render(true);
+        },
+        /**
+         * Returns the list of all configured store profile names.
+         * @returns {string[]}
+         */
+        GetProfiles: () => {
+            const profiles = game.settings.get(MODULE_ID, "storeProfiles") || {};
+            return Object.keys(profiles);
+        },
+        /**
+         * Restocks all limited-stock items for the active (or named) store profile (GM only).
+         * @param {string} [profileName] - Optional profile name to switch to before restocking
+         * @returns {Promise<void>}
+         */
+        Restock: async (profileName) => {
+            if (!game.user.isGM) {
+                ui.notifications.warn("Only GMs can restock the store.");
+                return;
+            }
+            if (profileName !== undefined) {
+                const app = getStoreInstance();
+                await app.applyProfileByName(profileName);
+            }
+            await StockManager.resetAllStock();
+            ui.notifications.info("Store stock has been restocked.");
         }
     };
 
@@ -492,14 +555,14 @@ Hooks.once("ready", async () => {
 });
 
 Hooks.on("updateSetting", (setting) => {
-    if (setting.key.startsWith(MODULE_ID) && setting.key !== `${MODULE_ID}.openStoreRequest`) {
+    if (setting.key.startsWith(`${MODULE_ID}.`) && setting.key !== `${MODULE_ID}.openStoreRequest`) {
         if (storeInstance && storeInstance.rendered) {
             if (setting.key === `${MODULE_ID}.storeName`) {
                 const newTitle = game.settings.get(MODULE_ID, "storeName");
                 storeInstance.options.window.title = newTitle;
-                if (storeInstance.window) storeInstance.window.title = newTitle;
+                if (storeInstance.window?.title) storeInstance.window.title.textContent = newTitle;
             }
-            storeInstance.render();
+            debouncedStoreRender();
         }
     }
 });
@@ -517,7 +580,7 @@ Hooks.on("updateActor", async (actor, changes, options, userId) => {
         || Object.keys(changes).some(k => k.startsWith(`flags.${MODULE_ID}.${stockPrefix}`));
     if (stockChanged && storeInstance?.rendered) {
         console.log(`${MODULE_ID} | Stock updated, refreshing store UI`);
-        storeInstance.render();
+        debouncedStoreRender();
     }
 
     // --- Negotiations: react to flag changes ---
@@ -550,12 +613,13 @@ Hooks.on("updateActor", async (actor, changes, options, userId) => {
         && fullFlag?.playerId === game.user.id
     ) {
         const userActor = game.user.character;
-        if (userActor && storeInstance) {
+        const app = getStoreInstance();
+        if (userActor && app) {
             if (fullFlag.type === "buy") {
                 if (getCurrencyMode() !== "disabled" && getActorWealth(userActor) < fullFlag.agreedPrice) {
                     ui.notifications.error("You no longer have enough funds to cover this offer. Purchase cancelled.");
                 } else {
-                    await storeInstance._executePurchase({
+                    await app._executePurchase({
                         itemUuid:  fullFlag.itemUuid,
                         itemName:  fullFlag.itemName,
                         price:     fullFlag.agreedPrice,
@@ -574,23 +638,25 @@ Hooks.on("updateActor", async (actor, changes, options, userId) => {
                     } else {
                         const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled");
                         if (stockEnabled && fullFlag.itemUuid) {
-                            const { StockManager } = await import("./stock-manager.js");
                             await StockManager.incrementStock(fullFlag.itemUuid, 1);
                         }
                     }
                 }
             } else {
-                // Sell: remove one unit of the owned item and credit the agreed price.
+                // Sell: verify item still exists before crediting the agreed price.
                 const itemToDelete = userActor.items.get(fullFlag.itemId);
-                if (itemToDelete) await removeOneUnit(itemToDelete);
+                if (!itemToDelete) {
+                    ui.notifications.error("Could not complete the sale. The item is no longer in your inventory.");
+                } else {
+                    await removeOneUnit(itemToDelete);
 
-                const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled");
-                if (stockEnabled && fullFlag.itemUuid) {
-                    const { StockManager } = await import("./stock-manager.js");
-                    await StockManager.incrementStock(fullFlag.itemUuid, 1);
+                    const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled");
+                    if (stockEnabled && fullFlag.itemUuid) {
+                        await StockManager.incrementStock(fullFlag.itemUuid, 1);
+                    }
+
+                    await addGold(userActor, fullFlag.agreedPrice);
                 }
-
-                await addGold(userActor, fullFlag.agreedPrice);
             }
         }
 
@@ -639,10 +705,46 @@ Hooks.on("deleteActor", (actor, options, userId) => {
     const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
 
     if (partyActorId && actor.id === partyActorId) {
-        game.settings.set(MODULE_ID, "partyActorId", "");
+        if (game.user.isGM) {
+            game.settings.set(MODULE_ID, "partyActorId", "");
+        }
         console.log(`${MODULE_ID} | Group / Party actor was deleted, configuration automatically cleared.`);
         ui.notifications.warn(`Group / Party Actor "${actor.name}" was deleted. Store configuration has been reset.`);
     }
+
+    const vendorActorId = game.settings.get(MODULE_ID, "vendorActorId");
+    if (vendorActorId && actor.id === vendorActorId && game.user.isGM) {
+        game.settings.set(MODULE_ID, "vendorActorId", "");
+    }
+});
+
+Hooks.on("renderTokenHUD", (hud, html, data) => {
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    if (!root) return;
+
+    const actor = hud?.object?.actor;
+    if (!actor) return;
+
+    const linkedProfile = actor.getFlag(MODULE_ID, "profileName");
+    const vendorActorId = game.settings.get(MODULE_ID, "vendorActorId");
+    const isLinkedVendor = Boolean(linkedProfile) || (Boolean(vendorActorId) && actor.id === vendorActorId);
+    if (!isLinkedVendor) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "control-icon";
+    btn.dataset.action = "open-store";
+    btn.dataset.tooltip = linkedProfile ? `Open Store (${linkedProfile})` : "Open Store";
+    btn.setAttribute("aria-label", btn.dataset.tooltip);
+    btn.innerHTML = `<i class="fas fa-balance-scale"></i>`;
+    btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        globalThis.Store?.Open(linkedProfile ? { profile: linkedProfile } : {});
+    });
+
+    const column = root.querySelector(".col.right") || root.querySelector(".col.left") || root;
+    column.appendChild(btn);
 });
 
 Hooks.on("getSceneControlButtons", (controls) => {

@@ -13,11 +13,15 @@
                 <div class="folder-item-row">
                     <label class="item-check-area">
                         <input type="checkbox" data-uuid="{{this.uuid}}" checked>
-                        <img src="{{this.img}}" class="item-thumb" />
+                        <img src="{{this.img}}" alt="{{this.name}}" class="item-thumb" />
                         <span class="item-name">{{this.name}}</span>
-                        <span class="item-type">{{this.type}}</span>
+                        <span class="folder-item-meta">
+                            {{#if this.currentPriceLabel}}<span class="meta-price">{{this.currentPriceLabel}}</span>{{/if}}
+                            {{#if this.currentRarityLabel}}<span class="meta-rarity">{{this.currentRarityLabel}}</span>{{/if}}
+                            <span class="item-type">{{this.type}}</span>
+                        </span>
                     </label>
-                    <button type="button" class="view-item-btn" data-uuid="{{this.uuid}}" title="Open item sheet">
+                    <button type="button" class="view-item-btn" data-uuid="{{this.uuid}}" data-tooltip="Open item sheet" aria-label="Open item sheet">
                         <i class="fas fa-eye"></i>
                     </button>
                 </div>
@@ -111,7 +115,7 @@
                         <option value="cp" {{#if (eq tags.priceDenomination "cp")}}selected{{/if}}>cp</option>
                     </select>
                 </div>
-                <p class="hint"><em>Reads and writes native <code>system.price</code>.</em> <code class="preview-price">{{#if tags.priceValue}}Price: {{tags.priceValue}} {{tags.priceDenomination}}{{else}}(not set){{/if}}</code></p>
+                <p class="hint"><em>Reads and writes native <code>system.price</code>.</em> <code class="preview-price">{{#if (or tags.priceValue (eq tags.priceValue 0))}}Price: {{tags.priceValue}} {{tags.priceDenomination}}{{else}}(not set){{/if}}</code></p>
             </div>
 
             <div class="form-group">

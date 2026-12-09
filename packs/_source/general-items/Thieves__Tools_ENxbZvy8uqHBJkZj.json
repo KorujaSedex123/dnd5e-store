@@ -5,7 +5,7 @@
   "img": "icons/tools/hand/lockpicks-steel-grey.webp",
   "system": {
     "description": {
-      "value": "<p>Picks and tension wrenches.  </p>",
+      "value": "<p>Picks and tension wrenches.</p>",
       "chat": ""
     },
     "source": {

@@ -2,34 +2,35 @@
 
 Buying a sword, checking armor AC, or splitting a potion bill mid-session usually means opening a compendium, looking up prices, and subtracting coins from character sheets by hand.
 
-**D&D 5e: Store** opens an interactive shop directly inside **Foundry VTT v14** for the **`dnd5e` 6.x** system. Players browse items, compare gear side-by-side with what they have equipped, negotiate prices in real time, and click **Buy** — coins leave their sheet (or the party's Group Actor) automatically, and the item goes straight into their inventory. The GM retains full control over rulesets, currency behavior, rarities, stock, randomizer rolls, and merchant profiles.
+**D&D 5e: Store** opens an interactive shop directly inside **Foundry VTT v14** for the **`dnd5e` 6.x** system. Players browse, sort, and filter items, compare gear side-by-side with what they have equipped, roll haggling checks during real-time negotiations, and buy or sell stacks in a single click — coins leave their sheet (or the party's Group Actor) automatically, and purchased items merge cleanly into existing stacks. The GM retains full control over rulesets, currency modes, rarities, stock, merchant gold reserves, NPC token links, randomizer rolls, and starter merchant profiles.
 
 ---
 
 ## ✨ Features
 
 ### For Players
-* **Browse & Filter:** 5 D&D 5e categories (**Weapons**, **Armor & Shields**, **Consumables**, **Gear & Tools**, **Magic & Loot**), plus any GM-configured **Custom Tab**, search bar, and personal **Favorites** bookmarks. Click any item's icon to open its sheet.
-* **Flexible Currency Handling:** Works seamlessly in **All Currencies** (`pp/gp/ep/sp/cp`), **Single Currency Only** (e.g., Gold only), or **Disabled / Manual** mode.
-* **Group / Party Funds & Split Payment:** View both personal wealth and the **Group Actor** balance in the header, transfer coins to/from the party, or split a purchase between your character and party funds.
-* **Sell Personal & Party Inventory:** Sell items one unit at a time from stacks in **My Inventory** or (with Owner permission on the Group Actor) **Party Inventory**. Unpriced items are grouped under *Other Items — Negotiation Only*.
-* **Real-Time Price Negotiation:** Click the handshake button to propose an offer, receive a GM counter-offer, and settle in real time.
-* **Weapon & Armor Comparison:** View compact summaries inline (weapon type, range, damage, mastery; armor type, AC, stealth disadvantage), a gold crown marking weapons matching your best combat ability (`STR`/`DEX`), and a side-by-side comparison tooltip against equipped gear.
+* **Browse, Sort & Filter:** 5 D&D 5e categories (**Weapons**, **Armor & Shields**, **Consumables**, **Gear & Tools**, **Magic & Loot**), plus any GM-configured **Custom Tab**, **Search All Tabs**, sorting (**Name**, **Price ↑/↓**, **Rarity**), and quick filter toggles (**Affordable**, **Proficient**, **In Stock**, **Favorites**).
+* **Flexible Currency Handling:** Works seamlessly in **All Currencies** (`pp/gp/ep/sp/cp` with localized abbreviation parsing & dynamic `CONFIG.DND5E.currencies` rates), **Single Currency Only** (e.g., Gold only), or **Disabled / Manual** mode.
+* **Quantity Buy/Sell, Smart Stacking & Buyback:** Buy or sell multiple units at once, automatically stack consumables/loot/ammo into existing inventory stacks, see soft encumbrance warnings, and recover accidental sales via the **Recent Buyback** list.
+* **Group / Party Funds & Split Payment:** View both personal wealth and the **Group Actor** balance in the header, transfer coins to/from the party, split purchases, or sell from **Party Inventory** (with Owner permission).
+* **Real-Time Negotiation + Skill Checks:** Click the handshake button to propose an offer, roll a **Persuasion**, **Deception**, or **Intimidation** check right inside the negotiation window, receive a GM counter-offer, and settle in real time.
+* **D&D 5e Combat & Gear Clarity:** Inline rarity pills, attunement badges, bundle counts (`×20`), charges, proficiency warnings, weapon/armor/consumable/gear summaries, a proficiency-aware best-ability crown (`STR`/`DEX`), and side-by-side comparison tooltips factoring in effective AC (with actor DEX cap), unmet Strength requirements, and proficiency.
 * **Unidentified Item Support:** Respects native `dnd5e` `system.identified === false`, masking names and descriptions for players while keeping GM controls intact.
-* **Merchant Identity & Standing:** Hover the merchant portrait to view their bio and your character's relationship level (*Hostile* to *Allied*).
+* **Merchant Identity & Standing:** Hover the merchant portrait to view their bio and your character's relationship level (*Hostile* to *Allied*), and click the balance-scale Token HUD icon on linked NPC tokens to open their shop directly.
 
 ### For the GM
 * **Automatic Ruleset Detection:** Reads `dnd5e.rulesVersion` automatically:
   * **2024 (Modern):** loads `dnd5e.equipment24`
   * **2014 (Legacy):** loads `dnd5e.items` and `dnd5e.tradegoods`
-* **Native Pricing + DMG Fallbacks:** Reads native `system.price` directly, with optional **DMG Rarity Fallback Prices** (halved for consumables) for magic items that have no listed price.
+* **Native Pricing + DMG Fallbacks:** Reads native `system.price` and bundle quantities directly, with optional **DMG Rarity Fallback Prices** (halved for consumables) for magic items without a listed price.
 * **7 D&D 5e Rarities:** Filter each category independently across **Mundane**, **Common**, **Uncommon**, **Rare**, **Very Rare**, **Legendary**, and **Artifact**.
-* **Full Price & Visibility Control:** Global price multiplier (`50%`–`300%`), sale discounts, sell ratio, per-item inline price overrides (accepting `15 gp`, `1 gp 5 sp`, `5 sp`, or plain numbers), item hiding, buy/sell locks, and **Epic** item visual highlights.
-* **Limited Stock & Store Randomizer:** Track item stock per profile on a Group Actor, set category/rarity stock defaults, lock must-have items, and roll randomized merchant inventories with quantity, sale, and price variance ranges.
-* **Merchant Relationships & Charisma/Persuasion:** Configure per-character price modifiers by relationship level plus an optional **Charisma Modifier** or **Persuasion Skill** discount/surcharge.
-* **Native Item Tagger:** Drag and drop individual items or whole folders to batch-edit native `system.price`, `system.rarities`, and custom section headers.
-* **Profiles, Import/Export & Custom Packs:** Save and switch merchant profiles (e.g., *Village General Store*, *Waterdeep Blacksmith*), share JSON exports across worlds, merge homebrew compendiums, or use the bundled **General Items** pack (mounts, services, lodging, kits, and gear).
-* **Easy Access:** Open from **Token Scene Controls** (`Open Store` / `Item Tagger`) or macros (`Store.Open()`, `Store.Show()`).
+* **Starter Merchant Presets & Linked NPC Tokens:** Switch instantly between built-in profiles (**Default**, **Blacksmith**, **Apothecary**, **General Store**, **Tavern & Inn**, **Arcane Emporium**), save custom profiles, export/import JSON across worlds, and link any profile to an NPC Actor for one-click Token HUD access.
+* **Merchant Gold Reserve:** Optionally cap how much currency the merchant holds to buy player loot (updates automatically on buys and sells).
+* **Limited Stock & Store Randomizer:** Track per-profile stock on a Group Actor (serialized via GM query mutex to prevent concurrency races), set category/rarity defaults, lock items, and roll randomized inventories.
+* **Merchant Relationships & Charisma/Persuasion:** Configure per-character relationship modifiers plus a safely clamped **Charisma Modifier** or **Persuasion Skill** discount/surcharge.
+* **Native Item Tagger:** Drag and drop items or folders (with inline price/rarity previews and locked-pack guards) to batch-edit native `system.price`, `system.rarities`, and custom headers.
+* **Bundled Services & Lifestyle Pack:** Includes 41 items in the **General Items** pack covering mounts, kits, gear, lodging, tavern drinks, lifestyle expenses, hirelings, and spellcasting services.
+* **Localization & Themes:** Includes English (`en`) and Brazilian Portuguese (`pt-BR`) localization plus Foundry v14 Light & Dark theme support and `prefers-reduced-motion` accessibility.
 
 ---
 
@@ -40,7 +41,7 @@ Configured in **Store Config → General** (or Module Settings):
 | Mode | Behavior |
 | :--- | :--- |
 | **All Currencies** *(default)* | Full `pp`, `gp`, `ep`, `sp`, `cp` support. Deducts exact coins when available, preserves `pp` and `ep` unless needed, and returns clean change (`gp`/`sp`/`cp`, or `ep` if **Include Electrum** is enabled). |
-| **Single Currency Only** | Pick one denomination (`pp`, `gp`, `ep`, `sp`, or `cp` — e.g. **Gold (gp)**) from the dropdown. All prices, discounts, sell values, wealth displays, and sheet updates use only that coin slot. |
+| **Single Currency Only** | Pick one denomination (`pp`, `gp`, `ep`, `sp`, or `cp` — e.g. **Gold (gp)**). All prices, discounts, sell values, wealth displays, and sheet updates use only that coin slot. |
 | **Disabled (Free / Manual)** | No currency checks, deductions, or credits are performed; players manage coin changes manually. |
 
 ---

@@ -9,22 +9,29 @@
     {{! ── Item header: icon + name + listed price ─────── }}
     <div class="neg-item-header">
         <div class="neg-item-row">
-            <img src="{{itemImg}}" class="neg-item-icon" data-action="viewItem" data-uuid="{{itemUuid}}"
-                 title="Click to view item" width="36" height="36">
+            <img src="{{itemImg}}" alt="{{itemName}}" class="neg-item-icon" data-action="viewItem" data-uuid="{{itemUuid}}"
+                 data-tooltip="{{localize 'DND5E_STORE.Item.ViewDetails'}}" width="36" height="36">
             <span class="neg-item-name">{{itemName}}</span>
         </div>
         <span class="neg-base-price">{{#if basePrice}}Listed: <strong>{{storePrice basePrice}}</strong>{{else}}Listed: <em>no fixed price</em>{{/if}}</span>
     </div>
 
+    {{#if skillRoll}}
+        <div class="neg-skill-result">
+            <i class="fas fa-dice-d20"></i>
+            <span>{{skillRoll.label}}: <strong>{{skillRoll.total}}</strong></span>
+        </div>
+    {{/if}}
+
     {{! ── Stage: initial offer from player ───────────── }}
     {{#if isPendingGm}}
         <div class="neg-action-row">
             <div class="neg-action-left">
-                <span class="neg-label">Player's Offer</span>
+                <span class="neg-label">{{localize "DND5E_STORE.Negotiation.PlayerOffer"}}</span>
                 <span class="neg-offer-display accent">{{storePrice playerOffer}}</span>
             </div>
             <button type="button" class="neg-btn accept compact" data-action="accept">
-                <i class="fas fa-check"></i> Accept
+                <i class="fas fa-check"></i> {{localize "DND5E_STORE.Negotiation.Accept"}}
             </button>
         </div>
 
@@ -32,7 +39,7 @@
 
         <div class="neg-action-row">
             <div class="neg-action-left">
-                <label class="neg-label" for="counterOffer">Counter-Offer</label>
+                <label class="neg-label" for="counterOffer">{{localize "DND5E_STORE.Negotiation.CounterOffer"}}</label>
                 <div class="neg-input-wrapper">
                     <input type="text" name="counterOffer" id="counterOffer" class="neg-input"
                            value="{{counterInputValue}}"
@@ -41,7 +48,7 @@
                 </div>
             </div>
             <button type="button" class="neg-btn counter compact" data-action="counter">
-                <i class="fas fa-exchange-alt"></i> Send Counter
+                <i class="fas fa-exchange-alt"></i> {{localize "DND5E_STORE.Negotiation.SendCounter"}}
             </button>
         </div>
     {{/if}}
@@ -50,14 +57,14 @@
     {{#if isPendingGmFinal}}
         {{#if gmCounter}}
             <div class="neg-offer-row">
-                <span class="neg-label">Your Counter</span>
+                <span class="neg-label">{{localize "DND5E_STORE.Negotiation.YourCounter"}}</span>
                 <span class="neg-offer-display dim">{{storePrice gmCounter}}</span>
             </div>
             <div class="neg-divider"><i class="fas fa-arrows-alt-v"></i></div>
         {{/if}}
 
         <div class="neg-offer-row highlight">
-            <span class="neg-label">Player's Final Offer</span>
+            <span class="neg-label">{{localize "DND5E_STORE.Negotiation.PlayerFinalOffer"}}</span>
             <span class="neg-offer-display accent">{{storePrice playerOffer}}</span>
         </div>
 
@@ -65,10 +72,10 @@
 
         <div class="neg-actions">
             <button type="button" class="neg-btn accept" data-action="accept">
-                <i class="fas fa-check"></i> Accept
+                <i class="fas fa-check"></i> {{localize "DND5E_STORE.Negotiation.Accept"}}
             </button>
             <button type="button" class="neg-btn reject" data-action="reject">
-                <i class="fas fa-times"></i> Reject
+                <i class="fas fa-times"></i> {{localize "DND5E_STORE.Negotiation.Reject"}}
             </button>
         </div>
     {{/if}}
@@ -77,7 +84,7 @@
     {{#unless isPendingGm}}{{#unless isPendingGmFinal}}
         <div class="neg-waiting">
             <i class="fas fa-spinner fa-spin neg-waiting-icon"></i>
-            <span>Processing…</span>
+            <span>{{localize "DND5E_STORE.Negotiation.Processing"}}</span>
         </div>
     {{/unless}}{{/unless}}
 

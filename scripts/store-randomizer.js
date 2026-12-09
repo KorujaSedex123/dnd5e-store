@@ -7,6 +7,7 @@
  */
 
 import { StockManager } from "./stock-manager.js";
+import { CompendiumCache } from "./item-catalog.js";
 import {
     MODULE_ID,
     STANDARD_CATEGORIES,
@@ -137,12 +138,12 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         const categoryDefaults = storeActor?.getFlag(MODULE_ID, `${stockKey}.categoryDefaults`)
             || StockManager._getDefaultCategorySettings();
 
-        // Fetch default system packs once instead of once per category
+        // Fetch default system packs once via CompendiumCache
         let defaultDocs = [];
         if (useDefaultCompendiums) {
             const defaultPackIds = [...new Set(getDefaultCompendiumPacks())];
             const results = await Promise.all(
-                defaultPackIds.map(id => game.packs.get(id)?.getDocuments().catch(() => []) ?? Promise.resolve([]))
+                defaultPackIds.map(id => CompendiumCache.getPackDocuments(id))
             );
             defaultDocs = results.flat().filter(d => validTypes.includes(d.type));
         }
@@ -155,9 +156,7 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
             if (cat.id === "custom-tab") {
                 await Promise.all(customTabCompendiums.map(async (packId) => {
                     if (!packId || packId.trim() === "") return;
-                    const pack = game.packs.get(packId);
-                    if (!pack) return;
-                    const docs = await pack.getDocuments().catch(() => []);
+                    const docs = await CompendiumCache.getPackDocuments(packId);
                     for (const doc of docs) {
                         if (!validTypes.includes(doc.type)) continue;
                         if (seenNames.has(doc.name)) continue;
@@ -179,9 +178,7 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
 
                 const customForCat = customCompendiums.filter(c => c.category === cat.key && c.pack);
                 await Promise.all(customForCat.map(async (custom) => {
-                    const pack = game.packs.get(custom.pack);
-                    if (!pack) return;
-                    const docs = await pack.getDocuments().catch(() => []);
+                    const docs = await CompendiumCache.getPackDocuments(custom.pack);
                     for (const doc of docs) {
                         if (!_matchesCustomCategory(doc, cat.key)) continue;
                         const rarity = getItemRarity(doc);
@@ -235,16 +232,13 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         if (categoryKey === "CustomTab") {
             for (const packId of customTabCompendiums) {
                 if (!packId || packId.trim() === "") continue;
-                const pack = game.packs.get(packId);
-                if (!pack) continue;
-
-                const docs = await pack.getDocuments();
+                const docs = await CompendiumCache.getPackDocuments(packId);
                 for (const doc of docs) {
                     if (!validTypes.includes(doc.type)) continue;
                     if (seenNames.has(doc.name)) continue;
                     seenNames.add(doc.name);
 
-                    const basePrice = normalizePriceCp(itemPriceToCp(doc), { rounding: "ceil" });
+                    const basePrice = normalizePriceCp(Math.ceil(itemPriceToCp(doc) * priceMod), { rounding: "ceil" });
                     items.push({ name: doc.name, uuid: doc.uuid, basePrice });
                 }
             }
@@ -255,9 +249,7 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
             if (useDefaultCompendiums) {
                 const defaultPackIds = [...new Set(getDefaultCompendiumPacks())];
                 for (const packId of defaultPackIds) {
-                    const pack = game.packs.get(packId);
-                    if (!pack) continue;
-                    const docs = await pack.getDocuments();
+                    const docs = await CompendiumCache.getPackDocuments(packId);
                     for (const doc of docs) {
                         if (!validTypes.includes(doc.type)) continue;
                         if (classifyItemCategory(doc) !== categoryKey) continue;
@@ -274,10 +266,7 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
 
             for (const custom of customCompendiums) {
                 if (custom.category !== categoryKey || !custom.pack) continue;
-                const pack = game.packs.get(custom.pack);
-                if (!pack) continue;
-
-                const docs = await pack.getDocuments();
+                const docs = await CompendiumCache.getPackDocuments(custom.pack);
                 for (const doc of docs) {
                     if (!_matchesCustomCategory(doc, categoryKey)) continue;
                     const rarity = getItemRarity(doc);
@@ -294,9 +283,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         return items;
     }
 
-    /**
-     * Resets input fields for a specific category to default values.
-     */
     _onResetCategoryDefaults(event, target) {
         const categoryKey = target.dataset.category;
         const itemCount = parseInt(target.dataset.itemCount) || 0;
@@ -346,9 +332,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         this._saveRandomizerSettings();
     }
 
-    /**
-     * Sets Items Max to the total number of available items in the category.
-     */
     _onSetMaxToTotal(_event, target) {
         const categoryKey = target.dataset.category;
         const itemCount = parseInt(target.dataset.itemCount) || 0;
@@ -364,9 +347,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         this._saveRandomizerSettings();
     }
 
-    /**
-     * Handles opening the instructions journal.
-     */
     async _onOpenInstructions(event, target) {
         const uuid = "Compendium.dnd5e-store.journals.JournalEntry.fIXCeXWeDbAu3uFg.JournalEntryPage.SqoXdZ1yaCPsXA9v";
         const page = await fromUuid(uuid);
@@ -380,11 +360,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    /**
-     * Fisher-Yates shuffle algorithm.
-     * @param {Array} array - Array to shuffle (modified in-place)
-     * @returns {Array}
-     */
     _fisherYatesShuffle(array) {
         for (let i = array.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -393,9 +368,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         return array;
     }
 
-    /**
-     * Randomize a single category.
-     */
     async _onRandomizeCategory(event, target) {
         const categoryKey = target.dataset.category;
         const row = this.element.querySelector(`.category-randomizer-row[data-category="${categoryKey}"]`);
@@ -413,9 +385,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         await this._randomizeCategory(categoryKey, minItems, maxItems, qtyMin, qtyMax, salesMin, salesMax, varMin, varMax);
     }
 
-    /**
-     * Core randomization logic for a category.
-     */
     async _randomizeCategory(categoryKey, minItems, maxItems, qtyMin, qtyMax, salesMin, salesMax, varMin, varMax) {
         const allItems = await this._getCategoryItems(categoryKey);
         if (allItems.length === 0) return;
@@ -447,7 +416,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
             hiddenItems[name] = true;
         }
 
-        // Determine sale items from visible ones
         const effectiveSalesMax = Math.min(salesMax, visibleItems.length);
         const effectiveSalesMin = Math.min(salesMin, effectiveSalesMax);
         const numSales = Math.floor(Math.random() * (effectiveSalesMax - effectiveSalesMin + 1)) + effectiveSalesMin;
@@ -459,7 +427,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
             saleItems[item.name] = true;
         }
 
-        // Apply price variation to visible items (all values in integer cp)
         const minUnit = getCurrencyMode() === "single"
             ? (CURRENCY_TO_CP[getSingleCurrency()] ?? CURRENCY_TO_CP.gp)
             : 1;
@@ -481,13 +448,12 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         await game.settings.set(MODULE_ID, "saleItems", saleItems);
         await game.settings.set(MODULE_ID, "priceOverrides", priceOverrides);
 
-        // Apply stock quantities if qtyMax > 0 and stock system is enabled
         const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled");
         if (stockEnabled && qtyMax > 0) {
             const actor = StockManager.getStoreActor();
             if (actor) {
                 const stockKey = StockManager.getStockKey();
-                const stockItems = actor.getFlag(MODULE_ID, `${stockKey}.items`) || {};
+                const stockItems = foundry.utils.deepClone(actor.getFlag(MODULE_ID, `${stockKey}.items`) || {});
                 const effectiveQtyMin = Math.max(1, qtyMin);
                 const effectiveQtyMax = Math.max(effectiveQtyMin, qtyMax);
 
@@ -516,9 +482,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    /**
-     * Randomize all categories at once.
-     */
     async _onRandomizeAll(event, target) {
         const confirm = await showStoreDialog({
             title: "Randomize All",
@@ -547,9 +510,6 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    /**
-     * Reset all items to visible (clear hidden, sales, overrides, and locks).
-     */
     async _onResetAll(event, target) {
         const confirm = await showStoreDialog({
             title: "Reset All",

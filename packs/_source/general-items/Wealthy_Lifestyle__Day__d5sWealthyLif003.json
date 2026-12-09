@@ -1,0 +1,50 @@
+{
+  "folder": null,
+  "name": "Wealthy Lifestyle (Day)",
+  "type": "loot",
+  "img": "icons/environment/settlement/house-manor.webp",
+  "system": {
+    "description": {
+      "value": "<p>A lifestyle of indulgence, fine lodgings, high-quality food, and a small staff of servants in a respectable district.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 4,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Lifestyle Expenses"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "_id": "d5sWealthyLif003",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!d5sWealthyLif003"
+}

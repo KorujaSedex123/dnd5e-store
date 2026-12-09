@@ -1,0 +1,140 @@
+{
+  "DND5E_STORE": {
+    "Header": {
+      "ManagerTitle": "D&D 5e Store Manager",
+      "Randomizer": "Store Randomizer",
+      "Config": "Config",
+      "ConfigTooltip": "GM Configuration",
+      "SavePreset": "Save Preset",
+      "LoadPreset": "Load Preset",
+      "DeletePreset": "Delete Selected Profile",
+      "ShowToAll": "Show to Everyone",
+      "ShowToPlayer": "Show to Player",
+      "CancelBargain": "Cancel Bargain",
+      "CancelBargainTooltip": "Force Cancel Active Negotiation",
+      "Transfer": "Transfer",
+      "TransferTooltip": "Transfer Funds",
+      "PCWealth": "PC Wealth:",
+      "PartyWealth": "Party Wealth:",
+      "MerchantFunds": "Merchant:"
+    },
+    "Tabs": {
+      "Weapons": "Weapons",
+      "Armor": "Armor & Shields",
+      "Consumables": "Consumables",
+      "Gear": "Gear & Tools",
+      "Magic": "Magic & Loot",
+      "Sell": "My Inventory",
+      "PartySell": "Party Inventory",
+      "EmptyCategory": "No items available in this category based on current GM settings.",
+      "NoActorWarning": "Warning: You have no assigned character. You cannot make purchases."
+    },
+    "Search": {
+      "Placeholder": "Search...",
+      "Clear": "Clear Search",
+      "AllTabs": "Search All Tabs"
+    },
+    "Sort": {
+      "Label": "Sort items",
+      "Name": "Name (A–Z)",
+      "PriceAsc": "Price (Low → High)",
+      "PriceDesc": "Price (High → Low)",
+      "Rarity": "Rarity"
+    },
+    "Filters": {
+      "Affordable": "Affordable Only",
+      "Proficient": "Proficient Only",
+      "InStock": "In Stock Only",
+      "Favorites": "Show Favorites Only"
+    },
+    "Item": {
+      "SaleBadge": "SALE",
+      "ViewDetails": "Click to view details",
+      "Recommended": "Recommended for your best combat ability",
+      "Attunement": "Requires Attunement",
+      "NotProficient": "Not Proficient",
+      "OutOfStock": "Out of Stock",
+      "Quantity": "Quantity",
+      "Compare": "Compare with equipped",
+      "Negotiate": "Negotiate Price",
+      "NegotiateSell": "Negotiate Sell Price",
+      "Buy": "Buy",
+      "BuyPersonal": "Buy with your own funds",
+      "BuyParty": "Split Payment with Party Funds",
+      "Sell": "Sell",
+      "AddFavorite": "Add to Favorites",
+      "RemoveFavorite": "Remove from Favorites",
+      "Price": "Price",
+      "Stock": "Stock"
+    },
+    "Buyback": {
+      "Title": "Recent Buyback",
+      "Button": "Buyback",
+      "Tooltip": "Repurchase this item at the exact sold price"
+    },
+    "Negotiation": {
+      "PlayerOffer": "Player's Offer",
+      "YourOffer": "Your Offer",
+      "CounterOffer": "Counter-Offer",
+      "GMCounter": "GM Counter",
+      "YourCounter": "Your Counter",
+      "FinalOffer": "Final Offer",
+      "YourFinalOffer": "Your Final Offer",
+      "PlayerFinalOffer": "Player's Final Offer",
+      "Accept": "Accept",
+      "AcceptCounter": "Accept Counter",
+      "SendCounter": "Send Counter",
+      "SubmitFinal": "Submit Final Offer",
+      "Reject": "Reject",
+      "RollSkillLabel": "Haggle Check",
+      "Persuasion": "Persuasion",
+      "Deception": "Deception",
+      "Intimidation": "Intimidation",
+      "WaitingGM": "Waiting for GM response…",
+      "WaitingFinal": "Waiting for GM's final decision…",
+      "Processing": "Processing…"
+    },
+    "Config": {
+      "General": "General",
+      "Categories": "Categories",
+      "Rarities": "Rarities",
+      "Compendiums": "Custom Compendiums",
+      "Vendor": "Vendor",
+      "Stock": "Stock Management",
+      "GroupActor": "Group / Party Actor",
+      "RulesetCurrency": "Ruleset & Currency",
+      "StackPurchases": "Stack Purchased Items",
+      "StackPurchasesDesc": "Automatically merge purchased stackable items (consumables, loot, ammo) into existing stacks in actor inventory.",
+      "MerchantReserve": "Merchant Gold Reserve",
+      "EnableVendorGold": "Enable Merchant Gold Reserve",
+      "EnableVendorGoldDesc": "Limit how much currency the merchant has available when buying items from players.",
+      "VendorGoldAmount": "Current Reserve",
+      "LinkedNpcActor": "Linked NPC Actor",
+      "LinkedNpcHint": "Shows a store button on this NPC's Token HUD.",
+      "Instructions": "Instructions",
+      "SaveSettings": "Save Settings"
+    },
+    "Randomizer": {
+      "Title": "Store Randomizer",
+      "Subtitle": "Configure and randomize which items are available in each category.",
+      "RandomizeAll": "Randomize All Categories",
+      "ResetAll": "Reset All",
+      "Default": "Default",
+      "Roll": "Roll"
+    },
+    "Tagger": {
+      "Price": "Price",
+      "Rarity": "Rarity",
+      "Header": "Header",
+      "SaveMetadata": "Save Item Metadata",
+      "SaveChecked": "Save to Checked Items",
+      "DropPrompt": "Drag and drop an Item or Folder here to edit store metadata."
+    },
+    "Notifications": {
+      "InsufficientFunds": "Not enough funds to complete this transaction.",
+      "MerchantNoGold": "The merchant does not have enough gold to buy this item.",
+      "PackLocked": "This compendium is locked. Unlock it before editing items.",
+      "InvalidPrice": "Invalid price format. Use values like 15 gp, 5 sp, or a number."
+    }
+  }
+}

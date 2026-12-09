@@ -4,17 +4,20 @@
     {{#unless isGM}}
         {{#unless hasActor}}
         <div class="error-banner">
-            Warning: You have no assigned character. You cannot make purchases.
+            {{localize "DND5E_STORE.Tabs.NoActorWarning"}}
         </div>
         {{/unless}}
     {{/unless}}
 
     <!-- Tab Navigation -->
-    <nav class="sheet-tabs tabs">
+    <nav class="sheet-tabs tabs" role="tablist">
         {{#each categories}}
         <a class="item {{#if this.iconOnly}}icon-only{{/if}} {{#if (eq this.id ../activeTab)}}active{{/if}}"
+           role="tab"
+           aria-selected="{{#if (eq this.id ../activeTab)}}true{{else}}false{{/if}}"
            data-tab="{{this.id}}"
-           title="{{this.label}}">
+           data-tooltip="{{this.label}}"
+           aria-label="{{this.label}}">
             {{#if this.iconOnly}}
                 <i class="fas {{this.icon}}"></i>
             {{else}}
@@ -37,6 +40,7 @@
                 {{> "modules/dnd5e-store/templates/partials/store-search-bar.hbs"}}
 
                 {{#each (lookup ../tabs cat.id) as |group|}}
+                <div class="rarity-group">
                     {{#if group.label}}
                     <div class="tier-separator {{#if group.isHiddenGroup}}hidden-group-separator{{/if}}">{{{group.label}}}</div>
                     {{/if}}
@@ -46,8 +50,9 @@
                         {{> "modules/dnd5e-store/templates/partials/store-item-row.hbs"}}
                         {{/each}}
                     </div>
+                </div>
                 {{else}}
-                    <p class="empty-tab">No items available in this category based on current GM settings.</p>
+                    <p class="empty-tab">{{localize "DND5E_STORE.Tabs.EmptyCategory"}}</p>
                 {{/each}}
             {{/if}}
         </div>

@@ -1,134 +1,133 @@
 <header class="store-header">
     {{#if isGM}}
     <div class="header-left">
-        <strong>D&amp;D 5e Store Manager</strong>
+        <strong>{{localize "DND5E_STORE.Header.ManagerTitle"}}</strong>
+        {{#if vendorGoldEnabled}}
+        <span class="vendor-gold-badge" data-tooltip="{{localize 'DND5E_STORE.Config.MerchantReserve'}}">
+            <i class="fas fa-sack-dollar"></i> {{localize "DND5E_STORE.Header.MerchantFunds"}} {{storePrice vendorGoldReserve}}
+        </span>
+        {{/if}}
     </div>
     <div class="header-right">
         <!-- Randomizer Button -->
-        <button type="button" class="config-btn" data-action="openRandomizer" title="Store Randomizer">
+        <button type="button" class="config-btn" data-action="openRandomizer"
+                data-tooltip="{{localize 'DND5E_STORE.Header.Randomizer'}}"
+                aria-label="{{localize 'DND5E_STORE.Header.Randomizer'}}">
             <i class="fas fa-dice"></i>
         </button>
 
         <span class="header-separator">|</span>
 
         <!-- Config Button -->
-        <button type="button" class="config-btn" data-action="openConfig" title="GM Configuration">
-            <i class="fas fa-cog"></i> Config
+        <button type="button" class="config-btn" data-action="openConfig"
+                data-tooltip="{{localize 'DND5E_STORE.Header.ConfigTooltip'}}"
+                aria-label="{{localize 'DND5E_STORE.Header.ConfigTooltip'}}">
+            <i class="fas fa-cog"></i> {{localize "DND5E_STORE.Header.Config"}}
         </button>
 
         <span class="header-separator">|</span>
 
         <!-- Presets Combo & Buttons -->
-        <select class="preset-select" name="storePreset">
+        <select class="preset-select" name="storePreset" aria-label="Store Profile">
             {{#each presets}}
             <option value="{{this}}" {{#if (eq this ../currentProfile)}}selected{{/if}}>{{this}}</option>
             {{/each}}
         </select>
 
-        <button type="button" class="config-btn icon-only" data-action="savePreset" title="Save Preset">
+        <button type="button" class="config-btn icon-only" data-action="savePreset"
+                data-tooltip="{{localize 'DND5E_STORE.Header.SavePreset'}}"
+                aria-label="{{localize 'DND5E_STORE.Header.SavePreset'}}">
             <i class="fas fa-save"></i>
         </button>
 
-        <button type="button" class="config-btn icon-only" data-action="loadPreset" title="Load Preset">
+        <button type="button" class="config-btn icon-only" data-action="loadPreset"
+                data-tooltip="{{localize 'DND5E_STORE.Header.LoadPreset'}}"
+                aria-label="{{localize 'DND5E_STORE.Header.LoadPreset'}}">
             <i class="fas fa-folder-open"></i>
         </button>
 
-        <button type="button" class="config-btn icon-only" data-action="deletePreset" title="Delete Selected Profile" style="color: #ff9999; border-color: #8b3333;">
+        <button type="button" class="config-btn icon-only danger-btn" data-action="deletePreset"
+                data-tooltip="{{localize 'DND5E_STORE.Header.DeletePreset'}}"
+                aria-label="{{localize 'DND5E_STORE.Header.DeletePreset'}}">
             <i class="fas fa-trash"></i>
         </button>
 
         <span class="header-separator">|</span>
 
         <!-- Share Buttons -->
-        <button type="button" class="config-btn" data-action="showToAll" title="Show to Everyone">
+        <button type="button" class="config-btn" data-action="showToAll"
+                data-tooltip="{{localize 'DND5E_STORE.Header.ShowToAll'}}"
+                aria-label="{{localize 'DND5E_STORE.Header.ShowToAll'}}">
             <i class="fas fa-globe"></i>
         </button>
-        <button type="button" class="config-btn" data-action="showToPlayer" title="Show to Player">
+        <button type="button" class="config-btn" data-action="showToPlayer"
+                data-tooltip="{{localize 'DND5E_STORE.Header.ShowToPlayer'}}"
+                aria-label="{{localize 'DND5E_STORE.Header.ShowToPlayer'}}">
             <i class="fas fa-user"></i>
         </button>
 
         {{#if negotiationActive}}
         <span class="header-separator">|</span>
         <button type="button"
-                class="config-btn"
+                class="config-btn danger-btn"
                 data-action="cancelNegotiation"
-                title="Force Cancel Active Negotiation"
-                style="color:#ff9999; border-color:#8b3333;">
-            <i class="fas fa-handshake-slash"></i> Cancel Bargain
+                data-tooltip="{{localize 'DND5E_STORE.Header.CancelBargainTooltip'}}"
+                aria-label="{{localize 'DND5E_STORE.Header.CancelBargainTooltip'}}">
+            <i class="fas fa-handshake-slash"></i> {{localize "DND5E_STORE.Header.CancelBargain"}}
         </button>
         {{/if}}
     </div>
     {{else}}
-        {{#if hasPartyActor}}
-            <!-- Party Actor Selected: Layout Split -->
-            <div class="header-left">
-                {{#if hasVendorIdentity}}
-                <div class="vendor-identity-header">
-                    {{#if vendorImage}}
-                        {{#if vendorDescription}}
-                        <img class="vendor-header-image vendor-info-trigger"
-                             src="{{vendorImage}}"
-                             alt="{{vendorName}}"
-                             data-vendor-desc="{{vendorDescriptionAttr}}"
-                             data-vendor-name="{{vendorName}}"
-                             data-vendor-image="{{vendorImage}}"
-                             data-vendor-relation="{{vendorRelationLabel}}"
-                             data-vendor-relation-color="{{vendorRelationColor}}">
-                        {{else}}
-                        <img class="vendor-header-image" src="{{vendorImage}}" alt="{{vendorName}}">
-                        {{/if}}
+        <div class="header-left">
+            {{#if hasVendorIdentity}}
+            <div class="vendor-identity-header">
+                {{#if vendorImage}}
+                    {{#if vendorDescription}}
+                    <img class="vendor-header-image vendor-info-trigger"
+                         src="{{vendorImage}}"
+                         alt="{{vendorName}}"
+                         data-vendor-desc="{{vendorDescriptionAttr}}"
+                         data-vendor-name="{{vendorName}}"
+                         data-vendor-image="{{vendorImage}}"
+                         data-vendor-relation="{{vendorRelationLabel}}"
+                         data-vendor-relation-color="{{vendorRelationColor}}">
+                    {{else}}
+                    <img class="vendor-header-image" src="{{vendorImage}}" alt="{{vendorName}}">
                     {{/if}}
-                    <span class="vendor-header-name">{{vendorName}}</span>
-                </div>
                 {{/if}}
+                <span class="vendor-header-name">{{vendorName}}</span>
             </div>
-            <div class="header-right">
+            {{/if}}
+            {{#if vendorGoldEnabled}}
+            <span class="vendor-gold-badge" data-tooltip="{{localize 'DND5E_STORE.Config.MerchantReserve'}}">
+                <i class="fas fa-sack-dollar"></i> {{localize "DND5E_STORE.Header.MerchantFunds"}} {{storePrice vendorGoldReserve}}
+            </span>
+            {{/if}}
+        </div>
+        <div class="header-right">
+            {{#if hasPartyActor}}
                 <!-- Transfer Funds Button -->
-                <button type="button" class="config-btn" data-action="transferFunds" title="Transfer Funds">
-                    <i class="fas fa-exchange-alt"></i> Transfer
+                <button type="button" class="config-btn" data-action="transferFunds"
+                        data-tooltip="{{localize 'DND5E_STORE.Header.TransferTooltip'}}"
+                        aria-label="{{localize 'DND5E_STORE.Header.TransferTooltip'}}">
+                    <i class="fas fa-exchange-alt"></i> {{localize "DND5E_STORE.Header.Transfer"}}
                 </button>
 
-                <!-- Separator -->
-                <span style="margin: 0 10px; opacity: 0.5;">|</span>
+                <span class="header-separator">|</span>
 
                 <!-- PC Wealth -->
-                <label>PC Wealth:</label>
+                <label>{{localize "DND5E_STORE.Header.PCWealth"}}</label>
                 <span class="gold-display"><i class="fas fa-coins"></i> {{storePrice userGold}}</span>
 
-                <!-- Separator -->
-                <span style="margin: 0 10px; opacity: 0.5;">|</span>
+                <span class="header-separator">|</span>
 
                 <!-- Party Wealth -->
-                <label>Party Wealth:</label>
+                <label>{{localize "DND5E_STORE.Header.PartyWealth"}}</label>
                 <span class="gold-display"><i class="fas fa-users"></i> {{storePrice partyGold}}</span>
-            </div>
-        {{else}}
-            <!-- No Party Actor: Standard Display -->
-            <div class="header-left">
-                {{#if hasVendorIdentity}}
-                <div class="vendor-identity-header">
-                    {{#if vendorImage}}
-                        {{#if vendorDescription}}
-                        <img class="vendor-header-image vendor-info-trigger"
-                             src="{{vendorImage}}"
-                             alt="{{vendorName}}"
-                             data-vendor-desc="{{vendorDescriptionAttr}}"
-                             data-vendor-name="{{vendorName}}"
-                             data-vendor-image="{{vendorImage}}"
-                             data-vendor-relation="{{vendorRelationLabel}}"
-                             data-vendor-relation-color="{{vendorRelationColor}}">
-                        {{else}}
-                        <img class="vendor-header-image" src="{{vendorImage}}" alt="{{vendorName}}">
-                        {{/if}}
-                    {{/if}}
-                    <span class="vendor-header-name">{{vendorName}}</span>
-                </div>
-                {{/if}}
-            </div>
-            <div class="header-right">
-                <label>PC Wealth:</label>
+            {{else}}
+                <label>{{localize "DND5E_STORE.Header.PCWealth"}}</label>
                 <span class="gold-display"><i class="fas fa-coins"></i> {{storePrice userGold}}</span>
-            </div>
-        {{/if}}
+            {{/if}}
+        </div>
     {{/if}}
 </header>

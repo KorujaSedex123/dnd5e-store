@@ -1,0 +1,50 @@
+{
+  "folder": null,
+  "name": "Spellcasting: Identify",
+  "type": "loot",
+  "img": "icons/magic/perception/eye-ringed-glow-angry-teal.webp",
+  "system": {
+    "description": {
+      "value": "<p>A local sage or arcane caster casts <em>Identify</em> to reveal the magical properties and attunement requirements of a single object.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 20,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Spellcasting Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "_id": "d5sSpellIden0005",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!d5sSpellIden0005"
+}

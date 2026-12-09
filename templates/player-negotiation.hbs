@@ -13,49 +13,75 @@
         </span>
     </div>
 
+    {{! ── Interactive D&D 5e Haggling Skill Check ─────── }}
+    {{#if skillRoll}}
+        <div class="neg-skill-result">
+            <i class="fas fa-dice-d20"></i>
+            <span>{{skillRoll.label}}: <strong>{{skillRoll.total}}</strong></span>
+        </div>
+    {{else}}
+        <div class="neg-skill-bar">
+            <span class="neg-label">{{localize "DND5E_STORE.Negotiation.RollSkillLabel"}}</span>
+            <div class="neg-skill-buttons">
+                <button type="button" class="neg-skill-btn" data-action="rollSkill" data-skill="per"
+                        data-tooltip="{{localize 'DND5E_STORE.Negotiation.Persuasion'}}">
+                    <i class="fas fa-dice-d20"></i> {{localize "DND5E_STORE.Negotiation.Persuasion"}}
+                </button>
+                <button type="button" class="neg-skill-btn" data-action="rollSkill" data-skill="dec"
+                        data-tooltip="{{localize 'DND5E_STORE.Negotiation.Deception'}}">
+                    <i class="fas fa-dice-d20"></i> {{localize "DND5E_STORE.Negotiation.Deception"}}
+                </button>
+                <button type="button" class="neg-skill-btn" data-action="rollSkill" data-skill="itm"
+                        data-tooltip="{{localize 'DND5E_STORE.Negotiation.Intimidation'}}">
+                    <i class="fas fa-dice-d20"></i> {{localize "DND5E_STORE.Negotiation.Intimidation"}}
+                </button>
+            </div>
+        </div>
+    {{/if}}
+
     {{! ── Stage: waiting for GM response ─────────────── }}
     {{#if isPendingGm}}
         <div class="neg-offer-row">
-            <span class="neg-label">Your Offer</span>
+            <span class="neg-label">{{localize "DND5E_STORE.Negotiation.YourOffer"}}</span>
             <span class="neg-offer-display">{{storePrice playerOffer}}</span>
         </div>
         <div class="neg-waiting">
             <i class="fas fa-hourglass-half neg-waiting-icon"></i>
-            <span>Waiting for GM response…</span>
+            <span>{{localize "DND5E_STORE.Negotiation.WaitingGM"}}</span>
         </div>
     {{/if}}
 
     {{! ── Stage: GM sent a counter-offer ─────────────── }}
     {{#if isPendingPlayer}}
         <div class="neg-offer-row">
-            <span class="neg-label">Your Offer</span>
+            <span class="neg-label">{{localize "DND5E_STORE.Negotiation.YourOffer"}}</span>
             <span class="neg-offer-display dim">{{storePrice playerOffer}}</span>
         </div>
 
         <div class="neg-divider"><i class="fas fa-arrows-alt-v"></i></div>
 
         <div class="neg-offer-row highlight">
-            <span class="neg-label">GM Counter</span>
+            <span class="neg-label">{{localize "DND5E_STORE.Negotiation.GMCounter"}}</span>
             <span class="neg-offer-display accent">{{storePrice gmCounter}}</span>
         </div>
 
         <div class="neg-actions">
             <button type="button" class="neg-btn accept" data-action="acceptCounter">
-                <i class="fas fa-check"></i> Accept Counter
+                <i class="fas fa-check"></i> {{localize "DND5E_STORE.Negotiation.AcceptCounter"}}
             </button>
         </div>
 
         <div class="neg-section-label">— or submit your final offer —</div>
 
         <div class="neg-input-group">
-            <label class="neg-input-label">Final Offer ({{currency}})</label>
+            <label class="neg-input-label">{{localize "DND5E_STORE.Negotiation.FinalOffer"}} ({{currency}})</label>
             <input type="text" name="finalOffer" class="neg-input"
                    value="{{finalInputValue}}"
                    placeholder="e.g. 15 gp, 5 sp">
         </div>
         <div class="neg-actions">
             <button type="button" class="neg-btn final" data-action="submitFinal">
-                <i class="fas fa-gavel"></i> Submit Final Offer
+                <i class="fas fa-gavel"></i> {{localize "DND5E_STORE.Negotiation.SubmitFinal"}}
             </button>
         </div>
     {{/if}}
@@ -63,16 +89,16 @@
     {{! ── Stage: final offer sent, waiting for GM ──────── }}
     {{#if isPendingGmFinal}}
         <div class="neg-offer-row">
-            <span class="neg-label">GM Counter</span>
+            <span class="neg-label">{{localize "DND5E_STORE.Negotiation.GMCounter"}}</span>
             <span class="neg-offer-display dim">{{storePrice gmCounter}}</span>
         </div>
         <div class="neg-offer-row highlight">
-            <span class="neg-label">Your Final Offer</span>
+            <span class="neg-label">{{localize "DND5E_STORE.Negotiation.YourFinalOffer"}}</span>
             <span class="neg-offer-display accent">{{storePrice playerOffer}}</span>
         </div>
         <div class="neg-waiting">
             <i class="fas fa-hourglass-half neg-waiting-icon"></i>
-            <span>Waiting for GM's final decision…</span>
+            <span>{{localize "DND5E_STORE.Negotiation.WaitingFinal"}}</span>
         </div>
     {{/if}}
 

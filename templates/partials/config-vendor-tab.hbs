@@ -29,19 +29,29 @@
                    placeholder="path/to/image.webp">
             <button type="button"
                     class="config-btn icon-only vendor-image-browse"
-                    title="Browse for image">
+                    data-tooltip="Browse for image"
+                    aria-label="Browse for image">
                 <i class="fas fa-file-image"></i>
             </button>
             {{#if vendorImage}}
             <button type="button"
-                    class="config-btn icon-only vendor-image-clear"
-                    title="Clear image"
-                    style="color:#ff9999;">
+                    class="config-btn icon-only vendor-image-clear danger-btn"
+                    data-tooltip="Clear image"
+                    aria-label="Clear image">
                 <i class="fas fa-times"></i>
             </button>
             {{/if}}
         </div>
         <span class="field-hint">Square 1:1 image shown next to the vendor name.</span>
+
+        <label>{{localize "DND5E_STORE.Config.LinkedNpcActor"}} <span class="optional">(optional)</span></label>
+        <select name="vendorActorId">
+            <option value="">None</option>
+            {{#each vendorNpcActors}}
+            <option value="{{this.id}}" {{#if (eq this.id ../vendorActorId)}}selected{{/if}}>{{this.name}}</option>
+            {{/each}}
+        </select>
+        <span class="field-hint">{{localize "DND5E_STORE.Config.LinkedNpcHint"}}</span>
     </div>
 </div>
 

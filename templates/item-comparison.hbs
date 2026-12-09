@@ -8,6 +8,9 @@
                     <img src="{{equipped.img}}" class="item-img" alt="{{equipped.name}}"/>
                     <div class="item-name">{{equipped.name}}</div>
                     <div class="rarity-badge rarity-{{equipped.rarity}}">{{equipped.rarityLabel}}</div>
+                    {{#if (eq equipped.isProficient false)}}
+                        <div class="stat-warning"><i class="fas fa-triangle-exclamation"></i> {{localize "DND5E_STORE.Item.NotProficient"}}</div>
+                    {{/if}}
                     <div class="item-stats">
                         {{#if equipped.isWeapon}}
                             {{#if equipped.weaponType}}
@@ -58,16 +61,19 @@
                                 <span class="stat-label">Armor Class</span>
                                 <span class="stat-value">{{equipped.acDisplay}}</span>
                             </div>
-                            {{#if equipped.maxDex}}
+                            {{#if equipped.maxDexDisplay}}
                                 <div class="stat-row">
                                     <span class="stat-label">Max Dex</span>
-                                    <span class="stat-value">{{equipped.maxDex}}</span>
+                                    <span class="stat-value">{{equipped.maxDexDisplay}}</span>
                                 </div>
                             {{/if}}
                             {{#if equipped.minStrength}}
                                 <div class="stat-row">
                                     <span class="stat-label">Min Strength</span>
-                                    <span class="stat-value">{{equipped.minStrength}}</span>
+                                    <span class="stat-value {{#if equipped.strengthUnmet}}stat-warning{{/if}}">
+                                        {{equipped.minStrength}}
+                                        {{#if equipped.strengthUnmet}}<i class="fas fa-triangle-exclamation"></i>{{/if}}
+                                    </span>
                                 </div>
                             {{/if}}
                             <div class="stat-row">
@@ -105,6 +111,9 @@
                 <img src="{{storeItem.img}}" class="item-img" alt="{{storeItem.name}}"/>
                 <div class="item-name">{{storeItem.name}}</div>
                 <div class="rarity-badge rarity-{{storeItem.rarity}}">{{storeItem.rarityLabel}}</div>
+                {{#if (eq storeItem.isProficient false)}}
+                    <div class="stat-warning"><i class="fas fa-triangle-exclamation"></i> {{localize "DND5E_STORE.Item.NotProficient"}}</div>
+                {{/if}}
                 <div class="item-stats">
                     {{#if storeItem.isWeapon}}
                         {{#if storeItem.weaponType}}
@@ -164,16 +173,19 @@
                                 {{compareIcon storeItem.acCompare}}
                             </span>
                         </div>
-                        {{#if storeItem.maxDex}}
+                        {{#if storeItem.maxDexDisplay}}
                             <div class="stat-row">
                                 <span class="stat-label">Max Dex</span>
-                                <span class="stat-value">{{storeItem.maxDex}}</span>
+                                <span class="stat-value">{{storeItem.maxDexDisplay}}</span>
                             </div>
                         {{/if}}
                         {{#if storeItem.minStrength}}
                             <div class="stat-row">
                                 <span class="stat-label">Min Strength</span>
-                                <span class="stat-value">{{storeItem.minStrength}}</span>
+                                <span class="stat-value {{#if storeItem.strengthUnmet}}stat-warning{{/if}}">
+                                    {{storeItem.minStrength}}
+                                    {{#if storeItem.strengthUnmet}}<i class="fas fa-triangle-exclamation"></i>{{/if}}
+                                </span>
                             </div>
                         {{/if}}
                         <div class="stat-row">

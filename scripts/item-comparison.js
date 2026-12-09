@@ -114,8 +114,10 @@ export function addComparisonIndicators(equipped, storeItem) {
 
         compareFeatures(equipped, storeItem);
     } else if (!storeItem.isWeapon && !equipped.isWeapon) {
-        if (storeItem.acValue > equipped.acValue) storeItem.acCompare = "up";
-        else if (storeItem.acValue < equipped.acValue) storeItem.acCompare = "down";
+        const equippedAc = equipped.effectiveAc ?? equipped.acValue;
+        const storeAc = storeItem.effectiveAc ?? storeItem.acValue;
+        if (storeAc > equippedAc) storeItem.acCompare = "up";
+        else if (storeAc < equippedAc) storeItem.acCompare = "down";
 
         if (equipped.stealthDisadvantage !== storeItem.stealthDisadvantage) {
             storeItem.stealthCompare = storeItem.stealthDisadvantage ? "down" : "up";
@@ -137,8 +139,8 @@ export async function buildComparisonData(storeItemUuid, category, actor) {
     if (!storeDoc) return null;
 
     const equippedItem = getEquippedItem(actor, category, storeDoc);
-    const equipped = formatItemForComparison(equippedItem);
-    const storeItem = formatItemForComparison(storeDoc);
+    const equipped = formatItemForComparison(equippedItem, actor);
+    const storeItem = formatItemForComparison(storeDoc, actor);
 
     if (equipped && storeItem) addComparisonIndicators(equipped, storeItem);
 

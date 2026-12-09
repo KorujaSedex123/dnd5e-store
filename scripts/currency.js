@@ -20,7 +20,7 @@ import { getRarityFallbackPriceCp } from "./price-data.js";
 /** Ordered D&D 5e currency denomination keys (highest to lowest) */
 export const CURRENCY_KEYS = ["pp", "gp", "ep", "sp", "cp"];
 
-/** Conversion rates from each denomination to integer copper pieces (cp) */
+/** Default conversion rates from each denomination to integer copper pieces (cp) */
 export const CURRENCY_TO_CP = {
     pp: 1000,
     gp: 100,
@@ -62,24 +62,44 @@ function _sanitizeCurrency(currencyObj) {
     };
 }
 
-function _decomposeChange(remCp, includeElectrum = false) {
+function _decomposeChange(remCp, includeElectrum = false, rates = getCurrencyRatesCp()) {
     let rem = Math.max(0, Math.round(remCp));
-    const gp = Math.floor(rem / 100);
-    rem %= 100;
+    const gp = Math.floor(rem / rates.gp);
+    rem %= rates.gp;
     let ep = 0;
-    if (includeElectrum) {
-        ep = Math.floor(rem / 50);
-        rem %= 50;
+    if (includeElectrum && rates.ep > 0) {
+        ep = Math.floor(rem / rates.ep);
+        rem %= rates.ep;
     }
-    const sp = Math.floor(rem / 10);
-    rem %= 10;
-    const cp = rem;
+    const sp = Math.floor(rem / rates.sp);
+    rem %= rates.sp;
+    const cp = Math.floor(rem / rates.cp);
     return { gp, ep, sp, cp };
 }
 
 function _formatDecimal(value) {
     if (Number.isInteger(value)) return String(value);
     return String(Number(value.toFixed(2)));
+}
+
+function _escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function _getDenomAliasMap() {
+    const map = {};
+    for (const key of CURRENCY_KEYS) {
+        map[key] = key;
+    }
+    if (typeof CONFIG !== "undefined" && CONFIG?.DND5E?.currencies) {
+        for (const key of CURRENCY_KEYS) {
+            const abbr = CONFIG.DND5E.currencies[key]?.abbreviation;
+            if (typeof abbr === "string" && abbr.trim()) {
+                map[abbr.trim().toLowerCase()] = key;
+            }
+        }
+    }
+    return map;
 }
 
 function _resolveDocRarity(doc) {
@@ -107,8 +127,28 @@ function _resolveDocRarity(doc) {
 }
 
 // ---------------------------------------------------------------
-// Settings & Unit Helpers
+// Conversion & Settings Helpers
 // ---------------------------------------------------------------
+
+/**
+ * Returns live currency conversion rates to integer copper pieces (cp).
+ * Reads `CONFIG.DND5E.currencies[k].conversion` when available (`Math.round(100 / conversion)`),
+ * falling back to `CURRENCY_TO_CP`.
+ * @returns {{ pp: number, gp: number, ep: number, sp: number, cp: number }}
+ */
+export function getCurrencyRatesCp() {
+    const rates = { ...CURRENCY_TO_CP };
+    if (typeof CONFIG !== "undefined" && CONFIG?.DND5E?.currencies) {
+        for (const key of CURRENCY_KEYS) {
+            const conv = Number(CONFIG.DND5E.currencies[key]?.conversion);
+            if (Number.isFinite(conv) && conv > 0) {
+                const cpRate = Math.round(100 / conv);
+                if (cpRate >= 1) rates[key] = cpRate;
+            }
+        }
+    }
+    return rates;
+}
 
 /**
  * Returns the configured currency mode ("all" | "single" | "disabled").
@@ -171,6 +211,15 @@ export function getSystemCurrency() {
 // ---------------------------------------------------------------
 
 /**
+ * Returns the bundle quantity of a compendium/item document (minimum 1).
+ * @param {Object} doc
+ * @returns {number}
+ */
+export function getBundleQuantity(doc) {
+    return Math.max(1, parseInt(doc?.system?.quantity, 10) || 1);
+}
+
+/**
  * Normalizes a raw copper-piece amount according to currency mode and rounding strategy.
  * In "single" mode, snaps to whole units of `singleCurrency`.
  * In "all" and "disabled" modes, snaps to integer copper pieces.
@@ -194,8 +243,9 @@ export function normalizePriceCp(rawCp, { mode, singleCurrency, rounding = "ceil
     const clean = Math.round(n * 1e6) / 1e6;
 
     if (effectiveMode === "single") {
+        const rates = getCurrencyRatesCp();
         const denom = singleCurrency ?? getSingleCurrency();
-        const unit = CURRENCY_TO_CP[denom] ?? CURRENCY_TO_CP.gp;
+        const unit = rates[denom] ?? rates.gp;
         const units = Math.round((clean / unit) * 1e6) / 1e6;
         return Math.max(0, roundFn(units) * unit);
     }
@@ -228,8 +278,9 @@ export function itemPriceToCp(doc, { useRarityFallback } = {}) {
     if (sysPrice !== undefined && sysPrice !== null) {
         const val = Number(sysPrice.value);
         if (Number.isFinite(val) && val > 0) {
+            const rates = getCurrencyRatesCp();
             const denom = String(sysPrice.denomination || "gp").toLowerCase();
-            const rate = CURRENCY_TO_CP[denom] ?? CURRENCY_TO_CP.gp;
+            const rate = rates[denom] ?? rates.gp;
             return Math.round(val * rate);
         }
     }
@@ -241,6 +292,19 @@ export function itemPriceToCp(doc, { useRarityFallback } = {}) {
     }
 
     return 0;
+}
+
+/**
+ * Returns the per-unit price in integer copper pieces for an item, dividing by
+ * its bundle quantity when `system.quantity > 1`.
+ * @param {Object} doc
+ * @param {object} [opts]
+ * @returns {number}
+ */
+export function getUnitPriceCp(doc, opts = {}) {
+    const totalCp = itemPriceToCp(doc, opts);
+    const bundleQty = getBundleQuantity(doc);
+    return bundleQty > 1 ? Math.floor(totalCp / bundleQty) : totalCp;
 }
 
 /**
@@ -256,10 +320,11 @@ export function formatPrice(amountCp, { label = true, mode, singleCurrency } = {
     const effectiveMode = mode ?? getCurrencyMode();
     const denom = singleCurrency ?? getSingleCurrency();
     const totalCp = Number.isFinite(Number(amountCp)) ? Math.round(Number(amountCp)) : 0;
+    const rates = getCurrencyRatesCp();
 
     let text;
     if (effectiveMode === "single") {
-        const unit = CURRENCY_TO_CP[denom] ?? CURRENCY_TO_CP.gp;
+        const unit = rates[denom] ?? rates.gp;
         const numStr = _formatDecimal(totalCp / unit);
         text = label ? `${numStr} ${getCurrencyLabel(denom)}` : numStr;
     } else {
@@ -268,9 +333,10 @@ export function formatPrice(amountCp, { label = true, mode, singleCurrency } = {
         if (abs === 0) {
             text = `0 ${getCurrencyLabel("gp")}`;
         } else {
-            const gp = Math.floor(abs / 100);
-            const sp = Math.floor((abs % 100) / 10);
-            const cp = abs % 10;
+            const gp = Math.floor(abs / rates.gp);
+            const remAfterGp = abs % rates.gp;
+            const sp = Math.floor(remAfterGp / rates.sp);
+            const cp = Math.floor((remAfterGp % rates.sp) / rates.cp);
             const parts = [];
             if (gp > 0) parts.push(`${gp} ${getCurrencyLabel("gp")}`);
             if (sp > 0) parts.push(`${sp} ${getCurrencyLabel("sp")}`);
@@ -298,29 +364,32 @@ export function formatInputPrice(amountCp, { mode, singleCurrency } = {}) {
     const effectiveMode = mode ?? getCurrencyMode();
     const denom = singleCurrency ?? getSingleCurrency();
     const totalCp = Number.isFinite(Number(amountCp)) ? Math.round(Number(amountCp)) : 0;
+    const rates = getCurrencyRatesCp();
 
     if (effectiveMode === "single") {
-        const unit = CURRENCY_TO_CP[denom] ?? CURRENCY_TO_CP.gp;
+        const unit = rates[denom] ?? rates.gp;
         return _formatDecimal(totalCp / unit);
     }
 
     const sign = totalCp < 0 ? "-" : "";
     const abs = Math.abs(totalCp);
-    if (abs === 0) return "0 gp";
+    if (abs === 0) return `0 ${getCurrencyLabel("gp")}`;
 
-    const gp = Math.floor(abs / 100);
-    const sp = Math.floor((abs % 100) / 10);
-    const cp = abs % 10;
+    const gp = Math.floor(abs / rates.gp);
+    const remAfterGp = abs % rates.gp;
+    const sp = Math.floor(remAfterGp / rates.sp);
+    const cp = Math.floor((remAfterGp % rates.sp) / rates.cp);
     const parts = [];
-    if (gp > 0) parts.push(`${gp} gp`);
-    if (sp > 0) parts.push(`${sp} sp`);
-    if (cp > 0) parts.push(`${cp} cp`);
+    if (gp > 0) parts.push(`${gp} ${getCurrencyLabel("gp")}`);
+    if (sp > 0) parts.push(`${sp} ${getCurrencyLabel("sp")}`);
+    if (cp > 0) parts.push(`${cp} ${getCurrencyLabel("cp")}`);
     return `${sign}${parts.join(" ")}`;
 }
 
 /**
- * Parses user-entered price text (e.g. "15 gp", "1 gp 5 sp", "5sp", "2pp 3gp", "15", "0.5")
- * into integer copper pieces. Returns `null` if invalid or empty, `0` for "0".
+ * Parses user-entered price text (e.g. "15 gp", "1 gp 5 sp", "5sp", "2pp 3gp", "15 po", "15", "0.5")
+ * into integer copper pieces. Supports both standard keys (`pp/gp/ep/sp/cp`) and localized
+ * abbreviations from `CONFIG.DND5E.currencies`. Returns `null` if invalid or empty, `0` for "0".
  * In "single" mode, snaps the result to whole units of `singleCurrency` via round.
  * @param {string|number} input
  * @param {object} [options]
@@ -337,25 +406,32 @@ export function parsePriceInput(input, { mode, singleCurrency, defaultDenom } = 
     const effectiveMode = mode ?? getCurrencyMode();
     const effectiveSingle = singleCurrency ?? getSingleCurrency();
     const fallbackDenom = defaultDenom ?? (effectiveMode === "single" ? effectiveSingle : "gp");
+    const rates = getCurrencyRatesCp();
 
     let rawCp = null;
 
     if (/^\d+(?:\.\d+)?$/.test(str)) {
         const num = Number(str);
         if (!Number.isFinite(num) || num < 0) return null;
-        const rate = CURRENCY_TO_CP[fallbackDenom] ?? CURRENCY_TO_CP.gp;
+        const rate = rates[fallbackDenom] ?? rates.gp;
         rawCp = Math.round(num * rate);
     } else {
-        const tokenRegex = /(\d+(?:\.\d+)?)\s*(pp|gp|ep|sp|cp)\b/gi;
+        const aliasMap = _getDenomAliasMap();
+        const aliases = Object.keys(aliasMap)
+            .sort((a, b) => b.length - a.length)
+            .map(_escapeRegex);
+        const tokenRegex = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${aliases.join("|")})(?=$|[\\s,\\d])`, "gi");
+
         let match;
         let total = 0;
         let count = 0;
 
         while ((match = tokenRegex.exec(str)) !== null) {
             const val = Number(match[1]);
-            const denom = match[2].toLowerCase();
-            if (!Number.isFinite(val) || !CURRENCY_TO_CP[denom]) return null;
-            total += val * CURRENCY_TO_CP[denom];
+            const rawToken = match[2].toLowerCase();
+            const denom = aliasMap[rawToken];
+            if (!Number.isFinite(val) || !denom || !rates[denom]) return null;
+            total += val * rates[denom];
             count++;
         }
 
@@ -396,13 +472,14 @@ export function parsePriceInput(input, { mode, singleCurrency, defaultDenom } = 
 export function computeActorWealthCp(currencyObj, { mode, singleCurrency } = {}) {
     const effectiveMode = mode ?? getCurrencyMode();
     const c = _sanitizeCurrency(currencyObj);
+    const rates = getCurrencyRatesCp();
 
     if (effectiveMode === "single") {
         const denom = singleCurrency ?? getSingleCurrency();
-        return c[denom] * (CURRENCY_TO_CP[denom] ?? CURRENCY_TO_CP.gp);
+        return c[denom] * (rates[denom] ?? rates.gp);
     }
 
-    return c.pp * 1000 + c.gp * 100 + c.ep * 50 + c.sp * 10 + c.cp;
+    return c.pp * rates.pp + c.gp * rates.gp + c.ep * rates.ep + c.sp * rates.sp + c.cp * rates.cp;
 }
 
 /**
@@ -430,20 +507,22 @@ export function computeDeduction(currencyObj, amountCp, { mode, singleCurrency, 
         return { ...c };
     }
 
+    const rates = getCurrencyRatesCp();
+
     if (effectiveMode === "single") {
         const denom = singleCurrency ?? getSingleCurrency();
-        const unit = CURRENCY_TO_CP[denom] ?? CURRENCY_TO_CP.gp;
+        const unit = rates[denom] ?? rates.gp;
         const unitsNeeded = Math.ceil(cost / unit);
         if (c[denom] < unitsNeeded) return null;
         return { ...c, [denom]: c[denom] - unitsNeeded };
     }
 
     // "all" mode
-    const totalCp = c.pp * 1000 + c.gp * 100 + c.ep * 50 + c.sp * 10 + c.cp;
+    const totalCp = c.pp * rates.pp + c.gp * rates.gp + c.ep * rates.ep + c.sp * rates.sp + c.cp * rates.cp;
     if (totalCp < cost) return null;
 
     const useEp = includeElectrum ?? getIncludeElectrum();
-    const standardPool = c.gp * 100 + c.sp * 10 + c.cp;
+    const standardPool = c.gp * rates.gp + c.sp * rates.sp + c.cp * rates.cp;
 
     // Step 1: Cover entirely from gp/sp/cp if sufficient (preserving pp and ep)
     if (standardPool >= cost) {
@@ -453,17 +532,17 @@ export function computeDeduction(currencyObj, amountCp, { mode, singleCurrency, 
         let rem = cost;
 
         // Greedy exact pass (highest to lowest within gp/sp/cp)
-        const takeGp = Math.min(gp, Math.floor(rem / 100));
+        const takeGp = Math.min(gp, Math.floor(rem / rates.gp));
         gp -= takeGp;
-        rem -= takeGp * 100;
+        rem -= takeGp * rates.gp;
 
-        const takeSp = Math.min(sp, Math.floor(rem / 10));
+        const takeSp = Math.min(sp, Math.floor(rem / rates.sp));
         sp -= takeSp;
-        rem -= takeSp * 10;
+        rem -= takeSp * rates.sp;
 
-        const takeCp = Math.min(cp, rem);
+        const takeCp = Math.min(cp, Math.floor(rem / rates.cp));
         cp -= takeCp;
-        rem -= takeCp;
+        rem -= takeCp * rates.cp;
 
         if (rem === 0) {
             return { pp: c.pp, gp, ep: c.ep, sp, cp };
@@ -472,12 +551,12 @@ export function computeDeduction(currencyObj, amountCp, { mode, singleCurrency, 
         // Need to break one minimal coin from sp or gp to make change
         if (sp > 0) {
             sp -= 1;
-            cp += 10 - rem;
+            cp += Math.floor((rates.sp - rem) / rates.cp);
             return { pp: c.pp, gp, ep: c.ep, sp, cp };
         }
 
         gp -= 1;
-        const change = _decomposeChange(100 - rem, useEp);
+        const change = _decomposeChange(rates.gp - rem, useEp, rates);
         return {
             pp: c.pp,
             gp: gp + change.gp,
@@ -489,11 +568,11 @@ export function computeDeduction(currencyObj, amountCp, { mode, singleCurrency, 
 
     // Step 2: Standard pool is insufficient — break minimal pp and/or ep
     const deficit = cost - standardPool;
-    const ppNeeded = Math.max(0, Math.ceil((deficit - c.ep * 50) / 1000));
-    const remAfterPp = Math.max(0, deficit - ppNeeded * 1000);
-    const epNeeded = remAfterPp > 0 ? Math.ceil(remAfterPp / 50) : 0;
-    const leftover = standardPool + ppNeeded * 1000 + epNeeded * 50 - cost;
-    const change = _decomposeChange(leftover, useEp);
+    const ppNeeded = Math.max(0, Math.ceil((deficit - c.ep * rates.ep) / rates.pp));
+    const remAfterPp = Math.max(0, deficit - ppNeeded * rates.pp);
+    const epNeeded = remAfterPp > 0 ? Math.ceil(remAfterPp / rates.ep) : 0;
+    const leftover = standardPool + ppNeeded * rates.pp + epNeeded * rates.ep - cost;
+    const change = _decomposeChange(leftover, useEp, rates);
 
     return {
         pp: c.pp - ppNeeded,
@@ -507,7 +586,7 @@ export function computeDeduction(currencyObj, amountCp, { mode, singleCurrency, 
 /**
  * Pure addition calculation on a D&D 5e currency wallet.
  * - `"disabled"`: returns an unchanged copy.
- * - `"single"`: adds whole units to `currencyObj[singleCurrency]`.
+ * - `"single"`: adds whole units (`Math.floor`) to `currencyObj[singleCurrency]` so fractional sells never round up.
  * - `"all"`: decomposes `amountCp` into `gp`/`sp`/`cp` (plus `ep` if `includeElectrum` is true)
  *   and adds to the wallet while preserving `pp`.
  * @param {Object} currencyObj - `{ pp, gp, ep, sp, cp }`
@@ -527,14 +606,16 @@ export function computeAddition(currencyObj, amountCp, { mode, singleCurrency, i
         return { ...c };
     }
 
+    const rates = getCurrencyRatesCp();
+
     if (effectiveMode === "single") {
         const denom = singleCurrency ?? getSingleCurrency();
-        const unit = CURRENCY_TO_CP[denom] ?? CURRENCY_TO_CP.gp;
-        return { ...c, [denom]: c[denom] + Math.round(gain / unit) };
+        const unit = rates[denom] ?? rates.gp;
+        return { ...c, [denom]: c[denom] + Math.floor(gain / unit) };
     }
 
     const useEp = includeElectrum ?? getIncludeElectrum();
-    const added = _decomposeChange(gain, useEp);
+    const added = _decomposeChange(gain, useEp, rates);
     return {
         pp: c.pp,
         gp: c.gp + added.gp,

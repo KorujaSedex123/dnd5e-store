@@ -1,0 +1,50 @@
+{
+  "folder": null,
+  "name": "Spellcasting: Remove Curse",
+  "type": "loot",
+  "img": "icons/magic/holy/chalice-glowing-gold-water.webp",
+  "system": {
+    "description": {
+      "value": "<p>A cleric or wizard casts <em>Remove Curse</em> to end all curses affecting a creature or object.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 90,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Spellcasting Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "_id": "d5sSpellCurse007",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!d5sSpellCurse007"
+}

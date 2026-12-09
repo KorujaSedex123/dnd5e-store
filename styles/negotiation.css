@@ -323,4 +323,67 @@
         font-size: 1.1rem;
         opacity:   0.7;
     }
+
+    /* ── Haggling Skill Check Bar ─── */
+    & .neg-skill-bar {
+        display:        flex;
+        flex-direction: column;
+        gap:            6px;
+        padding:        8px 10px;
+        background:     var(--dhs-bg-light);
+        border:         1px solid var(--dhs-border);
+        border-radius:  6px;
+    }
+
+    & .neg-skill-buttons {
+        display: flex;
+        gap:     6px;
+        flex-wrap: wrap;
+    }
+
+    & .neg-skill-btn {
+        flex:          1;
+        display:       inline-flex;
+        align-items:   center;
+        justify-content: center;
+        gap:           5px;
+        padding:       5px 8px;
+        border-radius: 4px;
+        background:    rgba(212, 175, 55, 0.12);
+        border:        1px solid var(--dhs-gold-border);
+        color:         var(--dhs-gold);
+        font-size:     0.8rem;
+        font-weight:   600;
+        cursor:        pointer;
+        white-space:   nowrap;
+        transition:    background 0.15s, border-color 0.15s;
+
+        &:hover:not(:disabled) {
+            background:   rgba(212, 175, 55, 0.25);
+            border-color: var(--dhs-gold);
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor:  not-allowed;
+        }
+    }
+
+    & .neg-skill-result {
+        display:         flex;
+        align-items:     center;
+        justify-content: center;
+        gap:             8px;
+        padding:         7px 10px;
+        background:      rgba(212, 175, 55, 0.12);
+        border:          1px solid var(--dhs-gold-border);
+        border-radius:   6px;
+        color:           var(--dhs-gold);
+        font-size:       0.9rem;
+
+        & strong {
+            font-size: 1.05rem;
+            color:     var(--dhs-text-white);
+        }
+    }
 }

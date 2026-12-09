@@ -7,8 +7,9 @@
  */
 
 /**
- * Pure helpers for extracting D&D 5e (6.1.2) weapon and armor stats from item
- * documents and formatting them for inventory summaries, tooltips, and comparison.
+ * Pure helpers for extracting D&D 5e (6.1.2) weapon, armor, consumable, and
+ * gear stats from item documents and formatting them for inventory summaries,
+ * row badges, tooltips, and comparison.
  *
  * These functions read `doc.system`, `CONFIG.DND5E`, and `game.i18n` but never
  * `this` — they are safe to import and call from anywhere once Foundry's
@@ -16,7 +17,12 @@
  */
 
 import { MODULE_ID, RARITY_CONFIG } from "./store-constants.js";
-import { getItemRarity, isArmorItem } from "./store-utils.js";
+import {
+    getItemRarity,
+    isArmorItem,
+    getBundleQuantity,
+    isActorProficientWithItem
+} from "./store-utils.js";
 import { cleanDescription, cleanDescriptionString, parseDamageTypes, configLabel } from "./item-display.js";
 
 /**
@@ -42,6 +48,34 @@ function _hasProp(properties, key) {
     if (typeof properties.has === "function") return properties.has(key);
     if (Array.isArray(properties)) return properties.includes(key);
     return false;
+}
+
+/**
+ * Formats an item's weight if > 0 (e.g. "2 lb").
+ * @param {Object} doc
+ * @returns {string}
+ */
+function _formatWeight(doc) {
+    const raw = doc?.system?.weight;
+    const val = typeof raw === "number" ? raw : Number(raw?.value);
+    if (!Number.isFinite(val) || val <= 0) return "";
+    const unitsRaw = typeof raw === "object" && raw?.units ? raw.units : "lb";
+    const unitsCfg = (typeof CONFIG !== "undefined" ? CONFIG?.DND5E?.weightUnits : null) || {};
+    const unitLabel = configLabel(unitsCfg, unitsRaw, "abbreviation") || unitsRaw;
+    return `${val} ${unitLabel}`;
+}
+
+/**
+ * Formats an item's max uses/charges if configured (e.g. "10 uses").
+ * @param {Object} doc
+ * @returns {string}
+ */
+function _formatCharges(doc) {
+    const max = doc?.system?.uses?.max;
+    if (max === null || max === undefined) return "";
+    const str = String(max).trim();
+    if (!str || str === "0") return "";
+    return `${str} uses`;
 }
 
 /**
@@ -90,8 +124,7 @@ function _formatDamageFormula(part, { fallbackNumber = null, magicalBonus = 0 } 
     }
 
     if (part.formula) {
-        const cleaned = String(part.formula).replace(/\s*[+-]\s*@mod\b/gi, "").trim();
-        return cleaned;
+        return String(part.formula).replace(/\s*[+-]\s*@mod\b/gi, "").trim();
     }
 
     return "";
@@ -229,14 +262,120 @@ export function getArmorSummary(doc) {
         let acPart = isShield ? `AC +${baseAc}` : `AC ${baseAc}`;
         if (magicalBonus > 0) acPart += ` (+${magicalBonus})`;
 
+        const minStr = Number(system.strength) > 0 ? `STR ${Number(system.strength)}` : "";
         const stealthPart = _hasProp(system.properties, "stealthDisadvantage") ? "Stealth Disadv." : "";
 
-        const parts = [armorType, acPart, stealthPart];
+        const parts = [armorType, acPart, minStr, stealthPart];
         return parts.filter(p => p && String(p).trim() !== "").join(" - ");
     } catch (err) {
         console.error(`${MODULE_ID} | Error generating armor summary for ${doc?.name}:`, err);
         return "";
     }
+}
+
+/**
+ * Generates a concise summary string for D&D 5e consumable items (subtype, uses, weight).
+ * @param {Item} doc
+ * @returns {string}
+ */
+export function getConsumableSummary(doc) {
+    try {
+        if (doc?.type !== "consumable") return "";
+        const system = doc.system || {};
+        const consTypesCfg = (typeof CONFIG !== "undefined" ? CONFIG?.DND5E?.consumableTypes : null) || {};
+        const subtype = system.type?.value ? configLabel(consTypesCfg, system.type.value) : "";
+        const charges = _formatCharges(doc);
+        const weight = _formatWeight(doc);
+        return [subtype, charges, weight].filter(Boolean).join(" - ");
+    } catch (err) {
+        console.error(`${MODULE_ID} | Error generating consumable summary for ${doc?.name}:`, err);
+        return "";
+    }
+}
+
+/**
+ * Generates a concise summary string for tools, containers, loot, and non-armor equipment.
+ * @param {Item} doc
+ * @returns {string}
+ */
+export function getMiscItemSummary(doc) {
+    try {
+        if (!doc) return "";
+        const system = doc.system || {};
+        const typeVal = system.type?.value;
+
+        let subtype = "";
+        if (doc.type === "tool") {
+            const cfg = (typeof CONFIG !== "undefined" ? CONFIG?.DND5E?.toolTypes : null) || {};
+            subtype = typeVal ? configLabel(cfg, typeVal) : "Tool";
+        } else if (doc.type === "container") {
+            subtype = "Container";
+        } else if (doc.type === "loot") {
+            const cfg = (typeof CONFIG !== "undefined" ? CONFIG?.DND5E?.lootTypes : null) || {};
+            subtype = typeVal ? configLabel(cfg, typeVal) : "";
+        } else if (doc.type === "equipment") {
+            const cfg = (typeof CONFIG !== "undefined" ? CONFIG?.DND5E?.equipmentTypes : null) || {};
+            const miscCfg = (typeof CONFIG !== "undefined" ? CONFIG?.DND5E?.miscEquipmentTypes : null) || {};
+            subtype = typeVal ? (cfg[typeVal] ? configLabel(cfg, typeVal) : configLabel(miscCfg, typeVal)) : "";
+        }
+
+        let capacity = "";
+        if (doc.type === "container" && system.capacity) {
+            const capWeight = Number(system.capacity.weight?.value) || 0;
+            const capCount = Number(system.capacity.count) || 0;
+            if (capWeight > 0) {
+                const units = system.capacity.weight?.units || "lb";
+                capacity = `Cap: ${capWeight} ${units}`;
+            } else if (capCount > 0) {
+                capacity = `Cap: ${capCount} items`;
+            }
+        }
+
+        const charges = _formatCharges(doc);
+        const weight = _formatWeight(doc);
+
+        return [subtype, capacity, charges, weight].filter(Boolean).join(" - ");
+    } catch (err) {
+        console.error(`${MODULE_ID} | Error generating item summary for ${doc?.name}:`, err);
+        return "";
+    }
+}
+
+/**
+ * Builds inline metadata badge descriptors for a store item row.
+ * @param {Item} doc - Store item document
+ * @param {Actor|null} [actor=null] - Viewing player's character (for proficiency check)
+ * @returns {{
+ *   rarity: string,
+ *   rarityLabel: string,
+ *   showRarityBadge: boolean,
+ *   requiresAttunement: boolean,
+ *   chargesDisplay: string,
+ *   bundleQty: number,
+ *   isProficient: boolean|null,
+ *   proficiencyWarning: boolean
+ * }}
+ */
+export function getItemRowBadges(doc, actor = null) {
+    const rarity = getItemRarity(doc);
+    const rarityLabel = RARITY_CONFIG[rarity]?.label ?? rarity;
+    const showRarityBadge = rarity !== "mundane";
+    const requiresAttunement = doc?.system?.attunement === "required";
+    const chargesDisplay = _formatCharges(doc);
+    const bundleQty = getBundleQuantity(doc);
+    const isProficient = actor ? isActorProficientWithItem(actor, doc) : null;
+    const proficiencyWarning = isProficient === false;
+
+    return {
+        rarity,
+        rarityLabel,
+        showRarityBadge,
+        requiresAttunement,
+        chargesDisplay,
+        bundleQty,
+        isProficient,
+        proficiencyWarning
+    };
 }
 
 /**
@@ -298,10 +437,13 @@ export function extractWeaponStats(doc) {
 
 /**
  * Extracts structured armor/shield stats from a D&D 5e equipment document.
+ * When `actor` is supplied, computes effective AC (including capped DEX modifier),
+ * whether `minStrength` is unmet, and armor proficiency.
  * @param {Item} doc - The armor/shield item document
+ * @param {Actor|null} [actor=null] - Optional viewing actor for DEX/STR/proficiency calculations
  * @returns {Object}
  */
-export function extractArmorStats(doc) {
+export function extractArmorStats(doc, actor = null) {
     try {
         const system = doc?.system || {};
         const armorTypesCfg = (typeof CONFIG !== "undefined" ? CONFIG?.DND5E?.armorTypes : null) || {};
@@ -315,28 +457,56 @@ export function extractArmorStats(doc) {
         const magicalBonus = Number(system.armor?.magicalBonus) || Number(system.magicalBonus) || 0;
         const acValue = baseAc + magicalBonus;
         const isShield = typeVal === "shield";
-        const acDisplay = isShield ? `+${acValue}` : `${acValue}`;
 
         const rawDex = system.armor?.dex;
         let maxDex = null;
+        let maxDexNum = null;
+        let maxDexDisplay = null;
         if (rawDex !== null && rawDex !== undefined && rawDex !== "") {
             const dexNum = Number(rawDex);
             if (Number.isFinite(dexNum)) {
+                maxDexNum = dexNum;
                 maxDex = dexNum > 0 ? `+${dexNum}` : String(dexNum);
+                maxDexDisplay = maxDex;
             }
+        } else if (!isShield) {
+            maxDexDisplay = "Unlimited";
+        }
+
+        let effectiveAc = acValue;
+        if (actor && !isShield) {
+            const actorDexMod = Number(actor.system?.abilities?.dex?.mod) || 0;
+            const appliedDex = maxDexNum !== null ? Math.min(actorDexMod, maxDexNum) : actorDexMod;
+            effectiveAc = acValue + appliedDex;
+        }
+
+        let acDisplay;
+        if (isShield) {
+            acDisplay = `+${acValue}`;
+        } else if (actor && effectiveAc !== acValue) {
+            acDisplay = `${effectiveAc} (base ${acValue})`;
+        } else {
+            acDisplay = `${acValue}`;
         }
 
         const minStrength = Number(system.strength) > 0 ? Number(system.strength) : null;
+        const actorStr = actor ? (Number(actor.system?.abilities?.str?.value) || 0) : null;
+        const strengthUnmet = Boolean(minStrength && actorStr !== null && actorStr < minStrength);
         const stealthDisadvantage = _hasProp(system.properties, "stealthDisadvantage");
+        const isProficient = actor ? isActorProficientWithItem(actor, doc) : null;
         const features = _extractItemFeatures(system.properties);
 
         return {
             armorType,
             acValue,
+            effectiveAc,
             acDisplay,
             maxDex,
+            maxDexDisplay,
             minStrength,
+            strengthUnmet,
             stealthDisadvantage,
+            isProficient,
             features
         };
     } catch (err) {
@@ -344,10 +514,14 @@ export function extractArmorStats(doc) {
         return {
             armorType: "",
             acValue: 0,
+            effectiveAc: 0,
             acDisplay: "0",
             maxDex: null,
+            maxDexDisplay: null,
             minStrength: null,
+            strengthUnmet: false,
             stealthDisadvantage: false,
+            isProficient: null,
             features: []
         };
     }
@@ -356,14 +530,16 @@ export function extractArmorStats(doc) {
 /**
  * Formats an item for comparison display (used by the comparison tooltip).
  * @param {Item} item - The item to format
+ * @param {Actor|null} [actor=null] - Optional viewing actor for effective AC / proficiency
  * @returns {Object|null}
  */
-export function formatItemForComparison(item) {
+export function formatItemForComparison(item, actor = null) {
     if (!item) return null;
     const isWeapon = item.type === "weapon";
     const rarity = getItemRarity(item);
     const rarityLabel = RARITY_CONFIG[rarity]?.label ?? rarity;
     const rawDesc = item.system?.description?.value ?? item.system?.description ?? "";
+    const isProficient = actor ? isActorProficientWithItem(actor, item) : null;
 
     const base = {
         name: item.name,
@@ -371,10 +547,11 @@ export function formatItemForComparison(item) {
         rarity,
         rarityLabel,
         description: cleanDescription(rawDesc),
-        isWeapon
+        isWeapon,
+        isProficient
     };
     if (isWeapon) return { ...base, ...extractWeaponStats(item) };
-    return { ...base, ...extractArmorStats(item) };
+    return { ...base, ...extractArmorStats(item, actor) };
 }
 
 /**

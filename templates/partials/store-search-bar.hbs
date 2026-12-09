@@ -1,54 +1,97 @@
 <div class="search-container">
-    <button type="button" class="clear-search-btn" data-action="clearSearch" title="Clear Search">
+    <button type="button" class="clear-search-btn" data-action="clearSearch"
+            data-tooltip="{{localize 'DND5E_STORE.Search.Clear'}}"
+            aria-label="{{localize 'DND5E_STORE.Search.Clear'}}">
         <i class="fas fa-times"></i>
     </button>
-    <input type="text" class="store-search" placeholder="Search..." autocomplete="off">
-    {{#unless @root.isGM}}
+    <input type="text" class="store-search" placeholder="{{localize 'DND5E_STORE.Search.Placeholder'}}" autocomplete="off">
+
     <button type="button"
-            class="fav-filter-btn {{#if @root.showFavoritesOnly}}active{{/if}}"
-            data-action="toggleFavoriteFilter"
-            title="Show Favorites Only">
-        <i class="fas fa-bookmark"></i>
+            class="quick-filter-btn search-all-btn {{#if @root.searchAllTabs}}active{{/if}}"
+            data-action="toggleSearchAll"
+            data-tooltip="{{localize 'DND5E_STORE.Search.AllTabs'}}"
+            aria-label="{{localize 'DND5E_STORE.Search.AllTabs'}}">
+        <i class="fas fa-globe"></i>
     </button>
+
+    <select class="store-sort-select" name="sortBy" aria-label="{{localize 'DND5E_STORE.Sort.Label'}}" data-tooltip="{{localize 'DND5E_STORE.Sort.Label'}}">
+        <option value="name" {{#if (eq @root.sortBy "name")}}selected{{/if}}>{{localize "DND5E_STORE.Sort.Name"}}</option>
+        <option value="price-asc" {{#if (eq @root.sortBy "price-asc")}}selected{{/if}}>{{localize "DND5E_STORE.Sort.PriceAsc"}}</option>
+        <option value="price-desc" {{#if (eq @root.sortBy "price-desc")}}selected{{/if}}>{{localize "DND5E_STORE.Sort.PriceDesc"}}</option>
+        <option value="rarity" {{#if (eq @root.sortBy "rarity")}}selected{{/if}}>{{localize "DND5E_STORE.Sort.Rarity"}}</option>
+    </select>
+
+    {{#unless @root.isGM}}
+    <div class="quick-filters">
+        <button type="button"
+                class="quick-filter-btn {{#if @root.filterAffordable}}active{{/if}}"
+                data-action="toggleAffordableFilter"
+                data-tooltip="{{localize 'DND5E_STORE.Filters.Affordable'}}"
+                aria-label="{{localize 'DND5E_STORE.Filters.Affordable'}}">
+            <i class="fas fa-coins"></i>
+        </button>
+        <button type="button"
+                class="quick-filter-btn {{#if @root.filterProficient}}active{{/if}}"
+                data-action="toggleProficientFilter"
+                data-tooltip="{{localize 'DND5E_STORE.Filters.Proficient'}}"
+                aria-label="{{localize 'DND5E_STORE.Filters.Proficient'}}">
+            <i class="fas fa-shield-check"></i>
+        </button>
+        <button type="button"
+                class="quick-filter-btn {{#if @root.filterInStock}}active{{/if}}"
+                data-action="toggleInStockFilter"
+                data-tooltip="{{localize 'DND5E_STORE.Filters.InStock'}}"
+                aria-label="{{localize 'DND5E_STORE.Filters.InStock'}}">
+            <i class="fas fa-boxes-stacked"></i>
+        </button>
+        <button type="button"
+                class="quick-filter-btn fav-filter-btn {{#if @root.showFavoritesOnly}}active{{/if}}"
+                data-action="toggleFavoriteFilter"
+                data-tooltip="{{localize 'DND5E_STORE.Filters.Favorites'}}"
+                aria-label="{{localize 'DND5E_STORE.Filters.Favorites'}}">
+            <i class="fas fa-bookmark"></i>
+        </button>
+    </div>
     {{/unless}}
+
     {{#if @root.isGM}}
     <div class="bulk-actions">
-        <button type="button" class="bulk-btn" data-action="markAllOnSale" title="Mark All as On Sale">
+        <button type="button" class="bulk-btn" data-action="markAllOnSale" data-tooltip="Mark All as On Sale" aria-label="Mark All as On Sale">
             <i class="fas fa-tag"></i>
         </button>
-        <button type="button" class="bulk-btn" data-action="removeAllFromSale" title="Remove All from Sale">
+        <button type="button" class="bulk-btn" data-action="removeAllFromSale" data-tooltip="Remove All from Sale" aria-label="Remove All from Sale">
             <i class="fas fa-tag" style="opacity: 0.4;"></i>
         </button>
         <span class="bulk-separator"></span>
-        <button type="button" class="bulk-btn" data-action="showAllItems" title="Show All Items">
+        <button type="button" class="bulk-btn" data-action="showAllItems" data-tooltip="Show All Items" aria-label="Show All Items">
             <i class="fas fa-eye"></i>
         </button>
-        <button type="button" class="bulk-btn" data-action="hideAllItems" title="Hide All Items">
+        <button type="button" class="bulk-btn" data-action="hideAllItems" data-tooltip="Hide All Items" aria-label="Hide All Items">
             <i class="fas fa-eye-slash"></i>
         </button>
         <span class="bulk-separator"></span>
-        <button type="button" class="bulk-btn" data-action="makeAllPurchasable" title="Make All Purchasable">
+        <button type="button" class="bulk-btn" data-action="makeAllPurchasable" data-tooltip="Make All Purchasable" aria-label="Make All Purchasable">
             <i class="fas fa-cart-arrow-down"></i>
         </button>
-        <button type="button" class="bulk-btn" data-action="disableAllPurchase" title="Disable Purchase for All">
+        <button type="button" class="bulk-btn" data-action="disableAllPurchase" data-tooltip="Disable Purchase for All" aria-label="Disable Purchase for All">
             <i class="fas fa-cart-arrow-down" style="opacity: 0.4;"></i>
         </button>
         <span class="bulk-separator"></span>
-        <button type="button" class="bulk-btn" data-action="makeAllSellable" title="Set All as Sellable">
+        <button type="button" class="bulk-btn" data-action="makeAllSellable" data-tooltip="Set All as Sellable" aria-label="Set All as Sellable">
             <i class="fas fa-hand-holding-usd"></i>
         </button>
-        <button type="button" class="bulk-btn" data-action="disableAllSale" title="Disable Sale for All">
+        <button type="button" class="bulk-btn" data-action="disableAllSale" data-tooltip="Disable Sale for All" aria-label="Disable Sale for All">
             <i class="fas fa-hand-holding-usd" style="opacity: 0.4;"></i>
         </button>
         <span class="bulk-separator"></span>
-        <button type="button" class="bulk-btn" data-action="lockAllItems" title="Lock All Items">
+        <button type="button" class="bulk-btn" data-action="lockAllItems" data-tooltip="Lock All Items" aria-label="Lock All Items">
             <i class="fas fa-lock"></i>
         </button>
-        <button type="button" class="bulk-btn" data-action="unlockAllItems" title="Unlock All Items">
+        <button type="button" class="bulk-btn" data-action="unlockAllItems" data-tooltip="Unlock All Items" aria-label="Unlock All Items">
             <i class="fas fa-lock-open"></i>
         </button>
         <span class="bulk-separator"></span>
-        <button type="button" class="bulk-btn" data-action="resetAllPrices" title="Reset All Prices">
+        <button type="button" class="bulk-btn" data-action="resetAllPrices" data-tooltip="Reset All Prices" aria-label="Reset All Prices">
             <i class="fas fa-redo"></i>
         </button>
     </div>

@@ -1,0 +1,50 @@
+{
+  "folder": null,
+  "name": "Unskilled Hireling (Day)",
+  "type": "loot",
+  "img": "icons/environment/people/commoner.webp",
+  "system": {
+    "description": {
+      "value": "<p>A day laborer, porter, torchbearer, or camp attendant hired for routine non-combat work.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 2,
+      "denomination": "sp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Hirelings & Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "_id": "d5sHireUnsk00009",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!d5sHireUnsk00009"
+}

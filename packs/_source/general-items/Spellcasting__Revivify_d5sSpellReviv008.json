@@ -1,0 +1,50 @@
+{
+  "folder": null,
+  "name": "Spellcasting: Revivify",
+  "type": "loot",
+  "img": "icons/magic/holy/angel-winged-humanoid-blue.webp",
+  "system": {
+    "description": {
+      "value": "<p>A high priest casts <em>Revivify</em> (including the 300 gp diamond material component) to return a recently fallen creature to life.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 350,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Spellcasting Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "_id": "d5sSpellReviv008",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!d5sSpellReviv008"
+}

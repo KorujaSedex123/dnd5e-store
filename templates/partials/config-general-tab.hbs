@@ -71,6 +71,46 @@
     </label>
 </div>
 
+<label class="stock-toggle-card {{#if stackPurchases}}active{{/if}}" style="margin-top: 10px;">
+    <input type="checkbox" name="stackPurchases" {{checked stackPurchases}}>
+    <div class="card-content">
+        <i class="fas fa-layer-group stock-icon"></i>
+        <div class="stock-text">
+            <strong>{{localize "DND5E_STORE.Config.StackPurchases"}}</strong>
+            <span class="stock-description">{{localize "DND5E_STORE.Config.StackPurchasesDesc"}}</span>
+        </div>
+    </div>
+    <div class="toggle-switch">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+    </div>
+</label>
+
+<hr>
+
+<h3 style="margin-top: 5px;">{{localize "DND5E_STORE.Config.MerchantReserve"}}</h3>
+
+<label class="stock-toggle-card {{#if vendorGoldEnabled}}active{{/if}}">
+    <input type="checkbox" name="vendorGoldEnabled" {{checked vendorGoldEnabled}}>
+    <div class="card-content">
+        <i class="fas fa-sack-dollar stock-icon"></i>
+        <div class="stock-text">
+            <strong>{{localize "DND5E_STORE.Config.EnableVendorGold"}}</strong>
+            <span class="stock-description">{{localize "DND5E_STORE.Config.EnableVendorGoldDesc"}}</span>
+        </div>
+    </div>
+    <div class="toggle-switch">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+    </div>
+</label>
+
+<div class="form-group inline-group">
+    <label>{{localize "DND5E_STORE.Config.VendorGoldAmount"}}</label>
+    <input type="text" name="vendorGoldReserve" value="{{vendorGoldReserveInput}}" placeholder="e.g. 500 gp">
+    <p class="notes">Updated automatically as players buy from and sell to this merchant.</p>
+</div>
+
 <hr>
 
 <h3 style="margin-top: 5px;">Epic Items</h3>

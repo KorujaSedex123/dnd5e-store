@@ -1,0 +1,50 @@
+{
+  "folder": null,
+  "name": "Spellcasting: Lesser Restoration",
+  "type": "loot",
+  "img": "icons/magic/life/cross-beam-green.webp",
+  "system": {
+    "description": {
+      "value": "<p>A priest casts <em>Lesser Restoration</em> to end one disease or condition (blinded, deafened, paralyzed, or poisoned).</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 40,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Spellcasting Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "_id": "d5sSpellLess0006",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!d5sSpellLess0006"
+}

@@ -1,14 +1,19 @@
-<div class="store-row {{#if this.isHidden}}gm-hidden-item{{/if}} {{#if this.isSale}}sale-pulse{{/if}} {{#if this.isEpic}}epic-row epic-fx-{{this.epicEffect}}{{/if}}" data-item-name="{{this.name}}" {{#if this.isEpic}}style="background: {{this.epicBgColor}}; border-left-color: {{this.epicColor}};"{{/if}}>
+<div class="store-row {{#if this.isHidden}}gm-hidden-item{{/if}} {{#if this.isSale}}sale-pulse{{/if}} {{#if this.isEpic}}epic-row epic-fx-{{this.epicEffect}}{{/if}}"
+     data-item-name="{{this.name}}"
+     data-affordable="{{#if this.canBuyPersonal}}true{{else}}false{{/if}}"
+     data-proficient="{{#if (eq this.isProficient false)}}false{{else}}true{{/if}}"
+     data-in-stock="{{#if (eq this.stockStatus 'out')}}false{{else}}true{{/if}}"
+     {{#if this.isEpic}}style="background: {{this.epicBgColor}}; border-left-color: {{this.epicColor}};"{{/if}}>
 
-    <!-- Left Side: Icon, Name AND Sale Text -->
+    <!-- Left Side: Icon, Name AND Badges -->
     <div class="row-left">
         {{#unless @root.isGM}}
             {{#if this.isSale}}
-                <span class="sale-badge" aria-label="SALE">S<br>A<br>L<br>E</span>
+                <span class="sale-badge" aria-label="{{localize 'DND5E_STORE.Item.SaleBadge'}}">S<br>A<br>L<br>E</span>
             {{/if}}
         {{/unless}}
         <div class="item-icon-wrapper">
-            <img src="{{this.img}}" title="Click to view details" class="item-image" data-uuid="{{this.uuid}}" width="36" height="36"/>
+            <img src="{{this.img}}" alt="{{this.name}}" data-tooltip="{{localize 'DND5E_STORE.Item.ViewDetails'}}" class="item-image" data-uuid="{{this.uuid}}" width="36" height="36"/>
             {{#unless @root.isGM}}
                 {{#if this.stockEnabled}}
                     {{#if this.stockUnlimited}}
@@ -26,10 +31,34 @@
 
         <!-- Recommendation Crown -->
         {{#if this.isRecommended}}
-            <i class="fas fa-crown recommended-icon" title="Recommended for your best combat ability"></i>
+            <i class="fas fa-crown recommended-icon" data-tooltip="{{localize 'DND5E_STORE.Item.Recommended'}}" aria-label="{{localize 'DND5E_STORE.Item.Recommended'}}"></i>
         {{/if}}
 
         <span class="store-item-name" {{#if this.description}}data-item-desc="{{this.description}}"{{/if}}>{{this.name}}</span>
+
+        {{#if this.showRarityBadge}}
+            <span class="row-rarity-badge rarity-{{this.rarity}}" data-tooltip="{{this.rarityLabel}}">{{this.rarityLabel}}</span>
+        {{/if}}
+
+        {{#if (gt this.bundleQty 1)}}
+            <span class="row-meta-badge bundle-badge" data-tooltip="Bundle of {{this.bundleQty}}">×{{this.bundleQty}}</span>
+        {{/if}}
+
+        {{#if this.chargesDisplay}}
+            <span class="row-meta-badge charges-badge" data-tooltip="Charges / Uses"><i class="fas fa-bolt"></i> {{this.chargesDisplay}}</span>
+        {{/if}}
+
+        {{#if this.requiresAttunement}}
+            <span class="row-meta-badge attunement-badge" data-tooltip="{{localize 'DND5E_STORE.Item.Attunement'}}" aria-label="{{localize 'DND5E_STORE.Item.Attunement'}}">
+                <i class="fas fa-link"></i>
+            </span>
+        {{/if}}
+
+        {{#if this.proficiencyWarning}}
+            <span class="row-meta-badge proficiency-warn" data-tooltip="{{localize 'DND5E_STORE.Item.NotProficient'}}" aria-label="{{localize 'DND5E_STORE.Item.NotProficient'}}">
+                <i class="fas fa-triangle-exclamation"></i>
+            </span>
+        {{/if}}
 
         <!-- Item Summary -->
         {{#if this.itemSummary}}

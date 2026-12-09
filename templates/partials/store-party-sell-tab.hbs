@@ -7,7 +7,8 @@
             <div class="row-left">
                 <div class="item-icon-wrapper">
                     <img src="{{this.img}}"
-                         title="Click to view details"
+                         alt="{{this.name}}"
+                         data-tooltip="{{localize 'DND5E_STORE.Item.ViewDetails'}}"
                          class="item-image"
                          data-uuid="{{this.catalogUuid}}"
                          width="36" height="36" />
@@ -23,6 +24,17 @@
                     </span>
                 </div>
 
+                {{#if (gt this.quantity 1)}}
+                    <input type="number"
+                           class="row-qty-input"
+                           value="1"
+                           min="1"
+                           max="{{this.quantity}}"
+                           data-tooltip="{{localize 'DND5E_STORE.Item.Quantity'}}"
+                           aria-label="{{localize 'DND5E_STORE.Item.Quantity'}}"
+                           {{#unless this.canSell}}disabled{{/unless}}>
+                {{/if}}
+
                 {{#if @root.negotiationsEnabled}}
                     <button type="button"
                             class="bargain-btn"
@@ -34,7 +46,8 @@
                             data-img="{{this.img}}"
                             data-type="sell"
                             data-source="party"
-                            title="Negotiate Sell Price"
+                            data-tooltip="{{localize 'DND5E_STORE.Item.NegotiateSell'}}"
+                            aria-label="{{localize 'DND5E_STORE.Item.NegotiateSell'}}"
                             {{#unless this.canSell}}disabled{{/unless}}>
                         <i class="fas fa-handshake"></i>
                     </button>
@@ -47,9 +60,10 @@
                         data-uuid="{{this.catalogUuid}}"
                         data-item-id="{{this.itemId}}"
                         data-price="{{this.sellPrice}}"
-                        title="{{#if this.canSell}}Sell for {{storePrice this.sellPrice}}{{else}}Sale blocked for this item{{/if}}"
+                        data-tooltip="{{#if this.canSell}}Sell for {{storePrice this.sellPrice}}{{else}}Sale blocked for this item{{/if}}"
+                        aria-label="{{localize 'DND5E_STORE.Item.Sell'}} {{this.name}}"
                         {{#unless this.canSell}}disabled{{/unless}}>
-                    <i class="fas fa-hand-holding-dollar"></i> Sell
+                    <i class="fas fa-hand-holding-dollar"></i> {{localize "DND5E_STORE.Item.Sell"}}
                 </button>
             </div>
         </div>
@@ -66,7 +80,8 @@
             <div class="row-left">
                 <div class="item-icon-wrapper">
                     <img src="{{this.img}}"
-                         title="Click to view details"
+                         alt="{{this.name}}"
+                         data-tooltip="{{localize 'DND5E_STORE.Item.ViewDetails'}}"
                          class="item-image"
                          data-uuid="{{this.catalogUuid}}"
                          width="36" height="36" />
@@ -91,7 +106,8 @@
                             data-img="{{this.img}}"
                             data-type="sell"
                             data-source="party"
-                            title="Negotiate a price for this item"
+                            data-tooltip="{{localize 'DND5E_STORE.Item.NegotiateSell'}}"
+                            aria-label="{{localize 'DND5E_STORE.Item.NegotiateSell'}}"
                             {{#unless this.canSell}}disabled{{/unless}}>
                         <i class="fas fa-handshake"></i>
                     </button>

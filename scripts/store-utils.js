@@ -19,21 +19,24 @@ import {
     RARITY_KEYS,
     STORE_FLAGS
 } from "./store-constants.js";
-import { itemPriceToCp } from "./currency.js";
+import { itemPriceToCp, getBundleQuantity } from "./currency.js";
 
 // Re-export currency helpers so callers can import them from either currency.js or store-utils.js
 export {
     CURRENCY_KEYS,
     CURRENCY_TO_CP,
     CURRENCY_LABELS,
+    getCurrencyRatesCp,
     getCurrencyMode,
     getSingleCurrency,
     getIncludeElectrum,
     getActiveCurrencyUnit,
     getCurrencyLabel,
     getSystemCurrency,
+    getBundleQuantity,
     normalizePriceCp,
     itemPriceToCp,
+    getUnitPriceCp,
     formatPrice,
     formatInputPrice,
     parsePriceInput,
@@ -135,6 +138,8 @@ export function getItemRarity(item) {
 
 /**
  * Classifies a D&D 5e item document into one of the standard store categories.
+ * Evaluates magic/rarity before routing containers and tools so magical containers
+ * (e.g. Bag of Holding) and magic tools appear under "Magic & Loot".
  * @param {Object} doc - The item document
  * @returns {string} Standard category key
  */
@@ -142,15 +147,18 @@ export function classifyItemCategory(doc) {
     if (doc?.type === "weapon") return "Weapons";
     if (isArmorItem(doc)) return "Armor & Shields";
     if (doc?.type === "consumable") return "Consumables";
-    if (doc?.type === "tool" || doc?.type === "container") return "Gear & Tools";
 
-    // Remaining equipment (non-armor) and loot: route magical/treasure items to Magic & Loot
     const rarity = getItemRarity(doc);
     const props = doc?.system?.properties;
     const isMagic = Boolean(
         props?.has?.("mgc")
         || (Array.isArray(props) && props.includes("mgc"))
     );
+
+    if (doc?.type === "tool" || doc?.type === "container") {
+        return (rarity !== "mundane" || isMagic) ? "Magic & Loot" : "Gear & Tools";
+    }
+
     const subtype = doc?.system?.type?.value;
     const isTreasureOrWondrous = [
         "art", "gem", "treasure", "ring", "rod", "wand", "wondrous"
@@ -212,15 +220,198 @@ export function getUnidentifiedDisplayData(doc) {
     };
 }
 
+function _cloneData(obj) {
+    if (typeof foundry !== "undefined" && foundry?.utils?.deepClone) {
+        return foundry.utils.deepClone(obj);
+    }
+    return structuredClone(obj);
+}
+
 /**
- * Removes one unit of an owned item. Decrements `system.quantity` when stacked (> 1)
- * instead of deleting the entire stack.
+ * Adds a purchased item to an actor, optionally stacking into an existing unequipped
+ * matching item when the item is stackable (consumable, loot, or ammo).
+ * Respects bundle quantities (`getBundleQuantity(itemFromPack) * qty`).
+ * @param {Actor} actor - Recipient actor
+ * @param {Item|Object} itemFromPack - Compendium or world item document
+ * @param {number} [qty=1] - Number of store purchases/bundles to add
+ * @param {object} [options]
+ * @param {boolean} [options.stack=true] - Whether to merge stackable items into existing stacks
+ * @returns {Promise<*>}
+ */
+export async function addOrStackItem(actor, itemFromPack, qty = 1, { stack = true } = {}) {
+    const purchaseQty = Math.max(1, Math.floor(Number(qty) || 1));
+    const itemData = typeof itemFromPack?.toObject === "function"
+        ? itemFromPack.toObject()
+        : _cloneData(itemFromPack);
+
+    const sourceUuid = itemFromPack?.uuid
+        || itemData?._stats?.compendiumSource
+        || itemData?.flags?.core?.sourceId
+        || null;
+
+    const isStackable = ["consumable", "loot"].includes(itemData.type)
+        || itemData.system?.type?.value === "ammo";
+
+    const bundleQty = getBundleQuantity(itemFromPack);
+    const totalAdded = bundleQty * purchaseQty;
+
+    if (stack && isStackable) {
+        const actorItems = Array.isArray(actor?.items)
+            ? actor.items
+            : [...(actor?.items || [])];
+
+        const incomingIdentified = itemData.system?.identified ?? true;
+        const existing = actorItems.find((i) => {
+            if (i.system?.equipped) return false;
+            if (i.name !== itemData.name) return false;
+            if (i.type !== itemData.type) return false;
+            if ((i.system?.identified ?? true) !== incomingIdentified) return false;
+
+            const existingSource = i._stats?.compendiumSource || i.flags?.core?.sourceId || null;
+            if (sourceUuid && existingSource && existingSource !== sourceUuid) return false;
+            return true;
+        });
+
+        if (existing) {
+            const currentQty = Math.max(0, Number(existing.system?.quantity) || 0);
+            return existing.update({ "system.quantity": currentQty + totalAdded });
+        }
+
+        itemData.system = { ...(itemData.system || {}), quantity: totalAdded };
+        if (sourceUuid) {
+            itemData._stats = {
+                ...(itemData._stats || {}),
+                compendiumSource: itemData._stats?.compendiumSource || sourceUuid
+            };
+        }
+        return actor.createEmbeddedDocuments("Item", [itemData]);
+    }
+
+    const docs = [];
+    for (let i = 0; i < purchaseQty; i++) {
+        const copy = _cloneData(itemData);
+        if (sourceUuid) {
+            copy._stats = {
+                ...(copy._stats || {}),
+                compendiumSource: copy._stats?.compendiumSource || sourceUuid
+            };
+        }
+        docs.push(copy);
+    }
+    return actor.createEmbeddedDocuments("Item", docs);
+}
+
+/**
+ * Removes `qty` units from an owned item stack. Decrements `system.quantity` when
+ * `quantity > qty`, otherwise deletes the item document.
+ * @param {Item} item
+ * @param {number} [qty=1]
+ */
+export async function removeUnits(item, qty = 1) {
+    const amount = Math.max(1, Math.floor(Number(qty) || 1));
+    const quantity = Number(item?.system?.quantity ?? 1);
+    if (quantity > amount) return item.update({ "system.quantity": quantity - amount });
+    return item.delete();
+}
+
+/**
+ * Removes one unit of an owned item. Delegates to `removeUnits(item, 1)`.
  * @param {Item} item
  */
 export async function removeOneUnit(item) {
-    const quantity = item.system.quantity ?? 1;
-    if (quantity > 1) return item.update({ "system.quantity": quantity - 1 });
-    return item.delete();
+    return removeUnits(item, 1);
+}
+
+// --- D&D 5e Proficiency & Encumbrance Helpers ---
+
+function _traitIncludes(trait, keys, itemName = "") {
+    if (!trait) return false;
+    const val = trait.value;
+    const hasKey = (k) => Boolean(val?.has?.(k) || (Array.isArray(val) && val.includes(k)));
+    for (const k of keys) {
+        if (k && hasKey(k)) return true;
+    }
+    if (typeof trait.custom === "string" && trait.custom.trim()) {
+        const customEntries = trait.custom.split(";").map(s => s.trim().toLowerCase()).filter(Boolean);
+        const lowerName = String(itemName || "").trim().toLowerCase();
+        if (lowerName && customEntries.includes(lowerName)) return true;
+        for (const k of keys) {
+            if (k && customEntries.includes(String(k).toLowerCase())) return true;
+        }
+    }
+    return false;
+}
+
+const WEAPON_TYPE_TO_PROF = {
+    simpleM: "sim",
+    simpleR: "sim",
+    martialM: "mar",
+    martialR: "mar"
+};
+
+const ARMOR_TYPE_TO_PROF = {
+    light: "lgt",
+    medium: "med",
+    heavy: "hvy",
+    shield: "shl"
+};
+
+/**
+ * Checks whether a D&D 5e actor is proficient with a weapon, armor/shield, or tool.
+ * Returns `true` if proficient, `false` if not proficient, or `null` when proficiency
+ * does not apply to the item (e.g. consumables, loot, clothing, natural armor).
+ * @param {Actor} actor
+ * @param {Object} doc - Item document
+ * @returns {boolean|null}
+ */
+export function isActorProficientWithItem(actor, doc) {
+    if (!actor || !doc) return null;
+
+    const subtype = doc.system?.type?.value;
+    const baseItem = doc.system?.type?.baseItem;
+
+    if (doc.type === "weapon") {
+        const profKey = WEAPON_TYPE_TO_PROF[subtype];
+        if (!profKey && !baseItem) return null;
+        return _traitIncludes(actor.system?.traits?.weaponProf, [profKey, baseItem], doc.name);
+    }
+
+    if (isArmorItem(doc)) {
+        const profKey = ARMOR_TYPE_TO_PROF[subtype];
+        if (!profKey && !baseItem) return null;
+        return _traitIncludes(actor.system?.traits?.armorProf, [profKey, baseItem], doc.name);
+    }
+
+    if (doc.type === "tool") {
+        if (baseItem && Number(actor.system?.tools?.[baseItem]?.value) >= 1) return true;
+        if (subtype && Number(actor.system?.tools?.[subtype]?.value) >= 1) return true;
+        if (_traitIncludes(actor.system?.traits?.toolProf, [subtype, baseItem], doc.name)) return true;
+        return false;
+    }
+
+    return null;
+}
+
+/**
+ * Computes projected carry weight for purchasing `qty` bundles of an item.
+ * @param {Actor} actor
+ * @param {Object} doc - Item document
+ * @param {number} [qty=1] - Number of purchases/bundles
+ * @returns {{ addedWeight: number, currentWeight: number, maxWeight: number, wouldEncumber: boolean }}
+ */
+export function getProjectedEncumbrance(actor, doc, qty = 1) {
+    const purchaseQty = Math.max(1, Math.floor(Number(qty) || 1));
+    const unitWeight = typeof doc?.system?.weight === "number"
+        ? doc.system.weight
+        : (Number(doc?.system?.weight?.value) || 0);
+    const bundleQty = getBundleQuantity(doc);
+    const addedWeight = Number((unitWeight * bundleQty * purchaseQty).toFixed(2));
+
+    const currentWeight = Number(actor?.system?.attributes?.encumbrance?.value) || 0;
+    const maxWeight = Number(actor?.system?.attributes?.encumbrance?.max) || 0;
+    const wouldEncumber = maxWeight > 0 && (currentWeight + addedWeight) > maxWeight;
+
+    return { addedWeight, currentWeight, maxWeight, wouldEncumber };
 }
 
 // --- Chat Helpers ---
@@ -232,7 +423,10 @@ export async function removeOneUnit(item) {
 export function getChatWhisperRecipients() {
     const privacy = game.settings.get(MODULE_ID, "chatPrivacy");
     if (privacy === "private") {
-        const recipients = ChatMessage.getWhisperRecipients("GM").map(u => u.id);
+        const ChatMessageCls = (typeof foundry !== "undefined" && foundry?.documents?.ChatMessage)
+            ? foundry.documents.ChatMessage
+            : ChatMessage;
+        const recipients = ChatMessageCls.getWhisperRecipients("GM").map(u => u.id);
         if (!recipients.includes(game.user.id)) recipients.push(game.user.id);
         return recipients;
     }

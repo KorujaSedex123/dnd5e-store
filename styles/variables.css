@@ -18,7 +18,7 @@
     --dhs-gold-dark: #6b582a;
     --dhs-gold-border: #4a3d1a;
 
-    /* Backgrounds */
+    /* Backgrounds (Dark default) */
     --dhs-bg-darkest: #0d0d0d;
     --dhs-bg-darker: #111;
     --dhs-bg-dark: #141414;
@@ -58,4 +58,35 @@
     --dhs-font-body: "Signika", "Segoe UI", sans-serif;
     --store-font-heading: var(--dhs-font-heading);
     --store-font-body: var(--dhs-font-body);
+}
+
+/* ==================================================== */
+/* FOUNDRY V14 LIGHT THEME OVERRIDES                    */
+/* ==================================================== */
+
+body.theme-light,
+.theme-light {
+    --dhs-gold: #8c6812;
+    --dhs-gold-bright: #a6780e;
+    --dhs-gold-light: #5c4308;
+    --dhs-gold-dark: #c5a34a;
+    --dhs-gold-border: #b89844;
+
+    --dhs-bg-darkest: #e6dfd1;
+    --dhs-bg-darker: #ece6da;
+    --dhs-bg-dark: #efeae0;
+    --dhs-bg: #f4f0e7;
+    --dhs-bg-mid: #f7f4ec;
+    --dhs-bg-light: #ebe5d8;
+    --dhs-bg-lighter: #e0d9c9;
+
+    --dhs-text: #22201c;
+    --dhs-text-white: #181612;
+    --dhs-text-muted: #5a544a;
+    --dhs-text-light: #3a352e;
+
+    --dhs-border: #cfc7b5;
+    --dhs-border-mid: #bfb6a2;
+    --dhs-border-light: #a89e88;
+    --dhs-border-lighter: #918771;
 }

@@ -13,7 +13,7 @@
 .dnd5e-store {
     background-color: var(--dhs-bg);
     color: var(--dhs-text);
-    min-width: 870px !important;
+    min-width: 680px !important;
 
     /* Application V2 Structure */
     & .window-content {
@@ -1038,6 +1038,189 @@
             box-shadow: none;
         }
     }
+
+    /* ---- SORT, QUICK FILTERS & VENDOR RESERVE ---- */
+
+    & .danger-btn {
+        color: #ff9999;
+        border-color: #8b3333;
+    }
+
+    & .vendor-gold-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.78em;
+        font-family: var(--dhs-font-body);
+        font-weight: bold;
+        padding: 2px 8px;
+        border-radius: 12px;
+        background: rgba(212, 175, 55, 0.14);
+        border: 1px solid var(--dhs-gold-border);
+        color: var(--dhs-gold);
+        white-space: nowrap;
+    }
+
+    & .store-sort-select {
+        height: 28px;
+        background: var(--dhs-bg);
+        color: var(--dhs-text-white);
+        border: 1px solid var(--dhs-border-light);
+        border-radius: 4px;
+        padding: 0 6px;
+        font-size: 0.85em;
+        font-family: var(--dhs-font-body);
+        flex-shrink: 0;
+
+        &:focus {
+            border-color: var(--dhs-gold);
+            outline: none;
+        }
+    }
+
+    & .quick-filters {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+    }
+
+    & .quick-filter-btn {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        background: var(--dhs-bg-light);
+        border: 1px solid var(--dhs-border-light);
+        border-radius: 4px;
+        color: var(--dhs-text-muted);
+        cursor: pointer;
+        font-size: 0.85em;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.15s ease;
+        flex-shrink: 0;
+
+        &:hover {
+            color: var(--dhs-gold);
+            border-color: var(--dhs-gold);
+        }
+
+        &.active {
+            background: rgba(212, 175, 55, 0.2);
+            color: var(--dhs-gold);
+            border-color: var(--dhs-gold);
+        }
+    }
+
+    /* ---- INLINE ROW RARITY & META BADGES ---- */
+
+    & .row-rarity-badge {
+        font-size: 0.68em;
+        font-weight: bold;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        padding: 1px 6px;
+        border-radius: 10px;
+        color: #fff;
+        white-space: nowrap;
+        flex-shrink: 0;
+
+        &.rarity-mundane   { background: #4a4a4a; border: 1px solid #666; }
+        &.rarity-common    { background: #5a5a5a; border: 1px solid #8c8c8c; }
+        &.rarity-uncommon  { background: #246328; border: 1px solid #4caf50; }
+        &.rarity-rare      { background: #1a4d8f; border: 1px solid #2196f3; }
+        &.rarity-veryRare  { background: #6a2488; border: 1px solid #ab47bc; }
+        &.rarity-legendary { background: #9e5d00; border: 1px solid #ffb300; }
+        &.rarity-artifact  { background: #8b1a1a; border: 1px solid #ef5350; }
+    }
+
+    & .row-meta-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 0.72em;
+        font-weight: bold;
+        padding: 1px 5px;
+        border-radius: 4px;
+        white-space: nowrap;
+        flex-shrink: 0;
+
+        &.attunement-badge {
+            background: rgba(142, 68, 173, 0.18);
+            border: 1px solid #8e44ad;
+            color: #5b2c6f;
+        }
+
+        &.bundle-badge {
+            background: rgba(52, 152, 219, 0.16);
+            border: 1px solid #2980b9;
+            color: #1b4f72;
+        }
+
+        &.charges-badge {
+            background: rgba(243, 156, 18, 0.18);
+            border: 1px solid #d68910;
+            color: #7e5109;
+        }
+
+        &.proficiency-warn {
+            background: rgba(231, 76, 60, 0.16);
+            border: 1px solid #c0392b;
+            color: #922b21;
+        }
+    }
+
+    /* ---- QUANTITY PICKER & BUYBACK ---- */
+
+    & .row-qty-input {
+        width: 44px;
+        height: 28px;
+        padding: 2px 4px;
+        text-align: center;
+        background: #f5f5f5;
+        color: #191919;
+        border: 1px solid var(--dhs-border-lighter);
+        border-radius: 3px;
+        font-size: 0.88em;
+        font-weight: bold;
+        flex-shrink: 0;
+
+        &:focus {
+            outline: none;
+            border-color: var(--dhs-gold);
+            box-shadow: 0 0 4px rgba(212, 175, 55, 0.4);
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    }
+
+    & .buyback-section {
+        margin-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+
+        & .buyback-separator {
+            background: linear-gradient(to right, #1a2a3a, var(--dhs-bg));
+            border-color: #2c4a66;
+            border-left-color: #3498db;
+            color: #85c1e9;
+        }
+
+        & .buyback-btn {
+            background: #24527a;
+            border-color: #1a3c5a;
+
+            &:hover:not(:disabled) {
+                background: #2e6da4;
+                border-color: var(--dhs-gold);
+            }
+        }
+    }
 }
 
 /* ---- STORE KEYFRAMES ---- */
@@ -1089,4 +1272,17 @@
     0% { transform: scale(1); opacity: 0.9; }
     50% { transform: scale(1.15); opacity: 1; }
     100% { transform: scale(1); opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dnd5e-store .store-row.sale-pulse,
+    .dnd5e-store .sale-badge,
+    .dnd5e-store .store-row.epic-fx-shine::after,
+    .dnd5e-store .store-row.epic-fx-glow::after,
+    .dnd5e-store .store-row.epic-fx-pulse,
+    .dnd5e-store .store-row.epic-fx-wave::after,
+    .dnd5e-store .store-row.epic-fx-border-glow,
+    .dnd5e-store .recommended-icon {
+        animation: none !important;
+    }
 }

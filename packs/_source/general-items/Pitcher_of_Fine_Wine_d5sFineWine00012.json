@@ -1,0 +1,50 @@
+{
+  "folder": "ru4lw1ikqZ7Lh2vz",
+  "name": "Pitcher of Fine Wine",
+  "type": "consumable",
+  "img": "icons/consumables/drinks/wine-amphora-cup-gray.webp",
+  "system": {
+    "description": {
+      "value": "<p>A finely aged vintage poured from a nobleman's cellar.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 2,
+      "units": "lb"
+    },
+    "price": {
+      "value": 10,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "food"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Lodging & Sustenance"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "_id": "d5sFineWine00012",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!d5sFineWine00012"
+}

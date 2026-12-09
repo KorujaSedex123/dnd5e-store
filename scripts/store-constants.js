@@ -8,8 +8,8 @@
 
 /**
  * Shared constants for the D&D 5e Store module.
- * Centralizes category definitions, rarity metadata, type mappings, and export keys
- * to avoid duplication across multiple application files.
+ * Centralizes category definitions, rarity metadata, type mappings, shop presets,
+ * and export keys to avoid duplication across multiple application files.
  */
 
 export const MODULE_ID = "dnd5e-store";
@@ -56,7 +56,7 @@ export const CATEGORY_ITEM_TYPES = {
     "Armor & Shields": ["equipment"],
     "Consumables": ["consumable"],
     "Gear & Tools": ["equipment", "tool", "container", "loot"],
-    "Magic & Loot": ["equipment", "loot"]
+    "Magic & Loot": ["equipment", "loot", "container", "tool"]
 };
 
 /** Base valid item types for store display */
@@ -87,11 +87,8 @@ export const DEFAULT_ALLOWED_RARITIES = {
     artifact: true
 };
 
-/** System compendiums excluded from custom compendium selection (already used by default tabs or non-item packs) */
-export const EXCLUDED_SYSTEM_PACKS = [
-    "dnd5e.items",
-    "dnd5e.tradegoods",
-    "dnd5e.equipment24",
+/** Non-shop D&D 5e system compendiums always excluded from custom compendium selection */
+export const NON_SHOP_SYSTEM_PACKS = [
     "dnd5e.spells",
     "dnd5e.spells24",
     "dnd5e.backgrounds",
@@ -106,6 +103,28 @@ export const EXCLUDED_SYSTEM_PACKS = [
     "dnd5e.monsterfeatures24"
 ];
 
+/**
+ * Returns the system compendiums to exclude from custom compendium selection
+ * for the active D&D 5e rules version, so only the active ruleset's default shop packs
+ * plus non-shop packs are excluded.
+ * @param {"modern"|"legacy"} [rulesVersion="modern"]
+ * @returns {string[]}
+ */
+export function getExcludedSystemPacks(rulesVersion = "modern") {
+    const activeDefaults = rulesVersion === "legacy"
+        ? ["dnd5e.items", "dnd5e.tradegoods"]
+        : ["dnd5e.equipment24"];
+    return [...activeDefaults, ...NON_SHOP_SYSTEM_PACKS];
+}
+
+/** Legacy full list of excluded system compendiums (kept for compatibility) */
+export const EXCLUDED_SYSTEM_PACKS = [
+    "dnd5e.items",
+    "dnd5e.tradegoods",
+    "dnd5e.equipment24",
+    ...NON_SHOP_SYSTEM_PACKS
+];
+
 /** Icon mapping for category cards in config UI */
 export const CATEGORY_ICONS = {
     "Weapons": "fa-sword",
@@ -114,6 +133,106 @@ export const CATEGORY_ICONS = {
     "Gear & Tools": "fa-toolbox",
     "Magic & Loot": "fa-gem",
     "CustomTab": "fa-store"
+};
+
+function _rarityFilter(...enabled) {
+    const set = new Set(enabled);
+    const map = {};
+    for (const key of RARITY_KEYS) {
+        map[key] = set.has(key);
+    }
+    return map;
+}
+
+/** Built-in starter D&D 5e shop presets for quick profile setup */
+export const SHOP_PRESETS = {
+    "Blacksmith": {
+        storeName: "The Iron Anvil — Blacksmith",
+        vendorName: "Tordek Ironforge",
+        vendorDescription: "Master smith dealing in finely tempered weapons, shields, and armor.",
+        hiddenCategories: {
+            "Consumables": true,
+            "Gear & Tools": true,
+            "Magic & Loot": true,
+            "CustomTab": true
+        },
+        allowedRarities: {
+            "Weapons": _rarityFilter("mundane", "common", "uncommon"),
+            "Armor & Shields": _rarityFilter("mundane", "common", "uncommon")
+        },
+        priceModifier: 100,
+        sellRatio: 0.5,
+        useDefaultCompendiums: true
+    },
+    "Apothecary": {
+        storeName: "The Amber Vial — Apothecary",
+        vendorName: "Mira Willowherb",
+        vendorDescription: "Alchemist & herbalist stocking healing draughts, antitoxins, oils, and rare concoctions.",
+        hiddenCategories: {
+            "Weapons": true,
+            "Armor & Shields": true,
+            "Gear & Tools": true,
+            "Magic & Loot": true,
+            "CustomTab": true
+        },
+        allowedRarities: {
+            "Consumables": _rarityFilter("mundane", "common", "uncommon", "rare")
+        },
+        priceModifier: 100,
+        sellRatio: 0.5,
+        useDefaultCompendiums: true
+    },
+    "General Store": {
+        storeName: "Crossroads Outfitter — General Store",
+        vendorName: "Bramwell Goodbarrel",
+        vendorDescription: "Everyday adventuring gear, packs, tools, rations, and travel supplies.",
+        hiddenCategories: {
+            "Magic & Loot": true
+        },
+        allowedRarities: {
+            "Weapons": _rarityFilter("mundane"),
+            "Armor & Shields": _rarityFilter("mundane"),
+            "Consumables": _rarityFilter("mundane", "common"),
+            "Gear & Tools": _rarityFilter("mundane", "common")
+        },
+        priceModifier: 100,
+        sellRatio: 0.5,
+        useDefaultCompendiums: true
+    },
+    "Tavern & Inn": {
+        storeName: "The Gilded Flagon — Tavern & Inn",
+        vendorName: "Marta Copperkettle",
+        vendorDescription: "Warm beds, hearty meals, ale, and local services for weary travelers.",
+        hiddenCategories: {
+            "Weapons": true,
+            "Armor & Shields": true,
+            "Consumables": true,
+            "Gear & Tools": true,
+            "Magic & Loot": true
+        },
+        allowedRarities: {},
+        priceModifier: 100,
+        sellRatio: 0.4,
+        useDefaultCompendiums: false
+    },
+    "Arcane Emporium": {
+        storeName: "The Astral Curio — Arcane Emporium",
+        vendorName: "Archmage Vaelen",
+        vendorDescription: "Enchanted relics, wondrous items, spell scrolls, and rare magical arms.",
+        hiddenCategories: {
+            "Gear & Tools": true,
+            "CustomTab": true
+        },
+        allowedRarities: {
+            "Weapons": _rarityFilter("common", "uncommon", "rare", "veryRare"),
+            "Armor & Shields": _rarityFilter("common", "uncommon", "rare", "veryRare"),
+            "Consumables": _rarityFilter("common", "uncommon", "rare", "veryRare"),
+            "Magic & Loot": _rarityFilter("common", "uncommon", "rare", "veryRare", "legendary")
+        },
+        priceModifier: 115,
+        sellRatio: 0.5,
+        useDefaultCompendiums: true
+    }
 };
 
 /** Settings keys included in profile save/load and import/export */
@@ -125,8 +244,11 @@ export const EXPORTABLE_SETTINGS = [
     "partyActorId", "customTabName", "customTabCompendiums", "customTabRarityGroup",
     "useDefaultCompendiums", "sellRatio", "stockEnabled", "showStockQuantity", "randomizerSettings",
     "currencyMode", "singleCurrency", "includeElectrum", "useRarityFallbackPrices",
+    "stackPurchases",
     "chatPrivacy", "chatMessageStyle",
-    "vendorName", "vendorDescription", "vendorImage", "vendorRelationships", "vendorRelationLevels",
+    "vendorName", "vendorDescription", "vendorImage", "vendorActorId",
+    "vendorGoldEnabled", "vendorGoldReserve",
+    "vendorRelationships", "vendorRelationLevels",
     "vendorCharismaEnabled", "vendorCharismaModifier", "vendorCharismaSource",
     "negotiationsEnabled"
 ];

@@ -1,18 +1,18 @@
+# 1.1.0
+
+- [Added] **Localization (EN & PT-BR)**: added `lang/en.json` and `lang/pt-BR.json` (`languages` in `module.json`, bundled in `release.yml`) plus dynamic localized currency abbreviation parsing (`po/pp/pc` alongside `gp/sp/cp`).
+- [Added] **Player Store UX, Sorting & Quick Filters**: sorting (`Name`, `Price ↑/↓`, `Rarity`), **Search All Tabs**, quick filter pills (**Affordable**, **Proficient**, **In Stock**, **Favorites**) with automatic hiding of empty rarity groups, inline rarity/attunement/bundle/charges/proficiency badges, per-row quantity picker (`×N`) for bulk buy & sell, automatic inventory stacking (`stackPurchases`), soft encumbrance warnings, and session **Recent Buyback**.
+- [Added] **5 Built-In D&D 5e Shop Presets**: one-click starter profiles (`Blacksmith`, `Apothecary`, `General Store`, `Tavern & Inn`, `Arcane Emporium`).
+- [Added] **Merchant Gold Reserve & Linked NPC Tokens**: optional finite merchant coin budget (`vendorGoldEnabled` / `vendorGoldReserve`) enforced on player sales, plus NPC Actor linking (`vendorActorId`) that adds an **Open Store** Token HUD button directly on canvas tokens.
+- [Added] **Interactive Haggling Skill Checks**: roll **Persuasion**, **Deception**, or **Intimidation** directly inside the Player Negotiation window and display the roll live to the GM.
+- [Added] **Actor-Aware Armor & Weapon Checks**: effective-AC armor comparison (factoring actor DEX cap, unmet Strength, and armor proficiency), proficiency-aware weapon recommendation crown, and inline summaries for consumables, containers, tools, and loot.
+- [Added] **Expanded `general-items` Compendium & CI**: added 12 D&D 5e lifestyle, spellcasting, hireling, and tavern items (41 items total), PHB 10-charge uses on *Healer's Kit*, Foundry v14 Light & Dark theme support, `data-tooltip` / `aria-label` / `prefers-reduced-motion` accessibility, expanded `globalThis.Store` API (`Open({ profile })`, `GetProfiles`, `Restock`) + lifecycle hooks (`prePurchase`, `purchase`, `sell`), and `.github/workflows/ci.yml`.
+- [Fixed] **Economy & Hardening**: fixed bundle unit sell pricing (e.g. *Arrows ×20*), Custom Tab `priceModifier` buy/sell parity, GM query concurrency via Promise mutex queue + `deepClone` on flags, offline-GM stock bypass, Persuasion discount floor (`minMultiplier: 0.1`), single-currency fractional sell rounding, magical container/tool routing (*Bag of Holding* → *Magic & Loot*), `maxDex === 0` visibility in armor comparison, AppV2 window title & tooltip timer cleanup, `favorites` dot-path safety, `deleteActor` GM permission guard, debounced `updateSetting` re-renders, negotiation missing-item sell guard, and Item Tagger locked-compendium protection.
+
 # 1.0.0
 
 Initial release of **D&D 5e: Store** (`dnd5e-store`), converted exclusively for **Foundry VTT v14** and the **`dnd5e` 6.x** system (verified on `6.1.2`) from `daggerheart-store` (v0.8.0 by Mestre Digital / brunocalado, GNU GPLv3).
 
-- [Added] **Automatic D&D 5e Ruleset Detection**: reads `dnd5e.rulesVersion` to load either the 2024 Modern pack (`dnd5e.equipment24`) or 2014 Legacy packs (`dnd5e.items` + `dnd5e.tradegoods`).
-- [Added] **Dual Currency Engine (`scripts/currency.js`)**:
-  - **All Currencies (`all`)**: supports `pp`, `gp`, `ep`, `sp`, and `cp` using integer copper math, smart change-making (preserving `pp` and `ep` unless needed), optional Electrum payouts (`includeElectrum`), and compound price inputs (`15 gp`, `1 gp 5 sp`, `5 sp`).
-  - **Single Currency Only (`single`)**: configurable coin dropdown (`singleCurrency`, default `gp`) so all store prices, discounts, sell values, wealth reads, and deductions/credits operate strictly on that denomination.
-  - **Disabled (`disabled`)**: free/manual mode with no currency checks or deductions.
-- [Added] **D&D 5e Categories & Rarities**: 5 standard categories (`Weapons`, `Armor & Shields`, `Consumables`, `Gear & Tools`, `Magic & Loot`) and all 7 rarities (`Mundane`, `Common`, `Uncommon`, `Rare`, `Very Rare`, `Legendary`, `Artifact`).
-- [Added] **Native `dnd5e` Item & Actor Integration**:
-  - Reads native `system.price`, `system.rarities` (6.x `SetField`), `system.description.value`, and `system.identified === false` masking.
-  - Optional DMG rarity fallback prices (`useRarityFallbackPrices`, halved for consumables) for magic items without a listed price.
-  - Group Actor (`type: "group"`) integration for shared party funds, party inventory sales, per-profile stock tracking, and real-time GM/player negotiations.
-  - Weapon and armor row summaries, best combat ability recommendation crown (`STR` / `DEX`), and side-by-side comparison tooltip (damage, range, versatile, mastery, AC, max Dex, min Strength, stealth disadvantage, properties).
-  - Vendor **Charisma Modifier / Persuasion Skill** pricing adjustment (`vendorCharismaEnabled`, `vendorCharismaSource`, `vendorCharismaModifier`).
-  - **Token Scene Controls** buttons (`Open Store` and GM `Item Tagger`), plus updated **Item Tagger** writing native `system.price` and `system.rarities`.
-  - Converted bundled `general-items`, `macros`, and `journals` compendiums to `dnd5e` 6.1.2 schema.
+- [Added] **Automatic D&D 5e Ruleset Detection**: reads `dnd5e.rulesVersion` to load either 2024 Modern (`dnd5e.equipment24`) or 2014 Legacy (`dnd5e.items` + `dnd5e.tradegoods`).
+- [Added] **Dual Currency Engine**: **All Currencies** (`pp`, `gp`, `ep`, `sp`, `cp` with smart change-making and optional Electrum), **Single Currency Only** (configurable denomination dropdown), and **Disabled / Manual** mode.
+- [Added] **D&D 5e Categories, 7 Rarities & Native Integration**: 5 categories, 7 rarities (`Mundane`–`Artifact`), native `system.price`, `system.rarities`, `system.identified` masking, optional DMG rarity fallback prices, Group Actor (`type: "group"`) integration, Charisma/Persuasion vendor pricing, Token Scene Controls access, and converted `dnd5e` compendiums.

@@ -3,7 +3,7 @@
     {{#if this.stockEnabled}}
         {{#if (eq this.stockStatus "out")}}
             <div class="stock-display">
-                <span class="stock-count stock-out">Out of Stock</span>
+                <span class="stock-count stock-out">{{localize "DND5E_STORE.Item.OutOfStock"}}</span>
             </div>
         {{/if}}
     {{/if}}
@@ -28,7 +28,8 @@
                 class="compare-btn"
                 data-item-uuid="{{this.uuid}}"
                 data-category="{{#if this.compareCategory}}{{this.compareCategory}}{{else}}{{@root.activeTab}}{{/if}}"
-                title="Compare with equipped">
+                data-tooltip="{{localize 'DND5E_STORE.Item.Compare'}}"
+                aria-label="{{localize 'DND5E_STORE.Item.Compare'}}">
             <i class="fas fa-scale-unbalanced"></i>
         </button>
     {{/if}}
@@ -43,11 +44,22 @@
                 data-name="{{this.name}}"
                 data-img="{{this.img}}"
                 data-type="buy"
-                title="Negotiate Price"
+                data-tooltip="{{localize 'DND5E_STORE.Item.Negotiate'}}"
+                aria-label="{{localize 'DND5E_STORE.Item.Negotiate'}}"
                 {{#if (eq this.stockStatus "out")}}disabled{{/if}}>
             <i class="fas fa-handshake"></i>
         </button>
     {{/if}}
+
+    <!-- Quantity Picker -->
+    <input type="number"
+           class="row-qty-input"
+           value="1"
+           min="1"
+           max="99"
+           data-tooltip="{{localize 'DND5E_STORE.Item.Quantity'}}"
+           aria-label="{{localize 'DND5E_STORE.Item.Quantity'}}"
+           {{#if (eq this.stockStatus "out")}}disabled{{/if}}>
 
     <!-- Buy Buttons -->
     {{#if @root.hasPartyActor}}
@@ -59,7 +71,8 @@
                 data-uuid="{{this.uuid}}"
                 data-price="{{this.price}}"
                 data-name="{{this.name}}"
-                title="Buy with your own funds"
+                data-tooltip="{{localize 'DND5E_STORE.Item.BuyPersonal'}}"
+                aria-label="{{localize 'DND5E_STORE.Item.BuyPersonal'}}"
                 {{#if (or (not this.canBuyPersonal) (eq this.stockStatus "out"))}}disabled{{/if}}>
             <i class="fas fa-hand-holding-dollar"></i>
         </button>
@@ -72,7 +85,8 @@
                 data-uuid="{{this.uuid}}"
                 data-price="{{this.price}}"
                 data-name="{{this.name}}"
-                title="Split Payment with Party Funds"
+                data-tooltip="{{localize 'DND5E_STORE.Item.BuyParty'}}"
+                aria-label="{{localize 'DND5E_STORE.Item.BuyParty'}}"
                 {{#if (or (not this.canBuyParty) (eq this.stockStatus "out"))}}disabled{{/if}}>
             <i class="fas fa-users"></i>
         </button>
@@ -85,8 +99,10 @@
                 data-uuid="{{this.uuid}}"
                 data-price="{{this.price}}"
                 data-name="{{this.name}}"
+                data-tooltip="{{localize 'DND5E_STORE.Item.BuyPersonal'}}"
+                aria-label="{{localize 'DND5E_STORE.Item.BuyPersonal'}}"
                 {{#if (or (not this.canBuyPersonal) (eq this.stockStatus "out"))}}disabled{{/if}}>
-            <i class="fas fa-hand-holding-dollar"></i> Buy
+            <i class="fas fa-hand-holding-dollar"></i> {{localize "DND5E_STORE.Item.Buy"}}
         </button>
     {{/if}}
 
@@ -95,7 +111,8 @@
             class="fav-btn {{#if this.isFavorited}}active{{/if}}"
             data-action="toggleFavorite"
             data-item-name="{{this.name}}"
-            title="{{#if this.isFavorited}}Remove from Favorites{{else}}Add to Favorites{{/if}}">
+            data-tooltip="{{#if this.isFavorited}}{{localize 'DND5E_STORE.Item.RemoveFavorite'}}{{else}}{{localize 'DND5E_STORE.Item.AddFavorite'}}{{/if}}"
+            aria-label="{{#if this.isFavorited}}{{localize 'DND5E_STORE.Item.RemoveFavorite'}}{{else}}{{localize 'DND5E_STORE.Item.AddFavorite'}}{{/if}}">
         <i class="fas fa-bookmark"></i>
     </button>
 </div>

@@ -5,7 +5,7 @@
   "img": "icons/tools/medical/bandages-gauze.webp",
   "system": {
     "description": {
-      "value": "<p>Bandages, salves, and splints.  </p>",
+      "value": "<p>Bandages, salves, and splints.</p>",
       "chat": ""
     },
     "source": {
@@ -25,7 +25,13 @@
     "type": {
       "value": "trinket"
     },
-    "properties": []
+    "properties": [],
+    "uses": {
+      "spent": 0,
+      "recovery": [],
+      "autoDestroy": true,
+      "max": "10"
+    }
   },
   "effects": [],
   "flags": {

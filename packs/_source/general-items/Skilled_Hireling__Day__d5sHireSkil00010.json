@@ -1,0 +1,50 @@
+{
+  "folder": null,
+  "name": "Skilled Hireling (Day)",
+  "type": "loot",
+  "img": "icons/environment/people/artisan.webp",
+  "system": {
+    "description": {
+      "value": "<p>A trained specialist such as a mercenary guard, sage, guide, scribe, or artisan hired for a day's work.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 2,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Hirelings & Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2"
+  },
+  "_id": "d5sHireSkil00010",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!d5sHireSkil00010"
+}

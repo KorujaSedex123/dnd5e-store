@@ -49,13 +49,18 @@ export function getRelationMultiplier(level, pct) {
 
 /**
  * Multiplier applied to a base price by an actor's Charisma modifier or Persuasion total.
+ * Clamped to `[minMultiplier, maxMultiplier]` so extreme scores cannot produce free or negative prices.
  * @param {number} charismaValue - The actor's negotiation score
  * @param {number} modifierPct - The configured "% per point" modifier
+ * @param {object} [options]
+ * @param {number} [options.minMultiplier=0.1] - Minimum multiplier floor
+ * @param {number} [options.maxMultiplier=3.0] - Maximum multiplier ceiling
  * @returns {number}
  */
-export function getCharismaMultiplier(charismaValue, modifierPct) {
+export function getCharismaMultiplier(charismaValue, modifierPct, { minMultiplier = 0.1, maxMultiplier = 3.0 } = {}) {
     const charismaPctRaw = charismaValue * modifierPct;
-    return 1 - charismaPctRaw / 100;
+    const raw = 1 - charismaPctRaw / 100;
+    return Math.min(maxMultiplier, Math.max(minMultiplier, raw));
 }
 
 /**

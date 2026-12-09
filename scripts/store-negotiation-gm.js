@@ -64,21 +64,11 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     // Lifecycle
     // ---------------------------------------------------------------
 
-    /**
-     * Cleans up the updateActor hook on window close.
-     * @param {object} options
-     */
     _onClose(options) {
         Hooks.off("updateActor", this._onPartyUpdate);
         super._onClose?.(options);
     }
 
-    /**
-     * Intercepts manual close to confirm cancellation.
-     * Skipped for programmatic closes (options.force = true).
-     * @param {object} options
-     * @returns {Promise<boolean|void>} false to abort the close
-     */
     async _preClose(options) {
         if (options?.force) return;
 
@@ -98,11 +88,6 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     // Data
     // ---------------------------------------------------------------
 
-    /**
-     * Builds the Handlebars context from the current negotiation flag.
-     * @param {object} options
-     * @returns {Promise<object>}
-     */
     async _prepareContext(options) {
         const flag  = this._getFlag() ?? {};
         const stage = flag.stage ?? NEGOTIATION_STAGES.PENDING_GM;
@@ -131,6 +116,7 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
             itemSource:        flag.itemSource  ?? "personal",
             playerOffer:       flag.playerOffer ?? 0,
             gmCounter:         flag.gmCounter   ?? null,
+            skillRoll:         flag.skillRoll   ?? null,
             counterInputValue: formatInputPrice(basePrice),
             currency:          getSystemCurrency(),
             currencyMode:      getCurrencyMode(),
@@ -143,12 +129,6 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     // Actions
     // ---------------------------------------------------------------
 
-    /**
-     * GM sends a counter-offer, advancing stage to PENDING_PLAYER.
-     * Parses free-form currency text (e.g. "15 gp", "5 sp", or bare number) to integer cp.
-     * @param {PointerEvent} event
-     * @param {HTMLElement}  target
-     */
     async _onCounter(event, target) {
         const input        = this.element?.querySelector("input[name='counterOffer']");
         const counterOffer = parsePriceInput(input?.value ?? "");
@@ -173,11 +153,6 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
         }
     }
 
-    /**
-     * GM accepts the player's current offer (initial or final), triggering purchase.
-     * @param {PointerEvent} event
-     * @param {HTMLElement}  target
-     */
     async _onAccept(event, target) {
         const partyActor = this._getPartyActor();
         const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
@@ -204,11 +179,6 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
         }
     }
 
-    /**
-     * GM rejects the player's final offer, ending the negotiation without a purchase.
-     * @param {PointerEvent} event
-     * @param {HTMLElement}  target
-     */
     async _onReject(event, target) {
         const partyActor = this._getPartyActor();
         const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
@@ -223,11 +193,6 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
         }
     }
 
-    /**
-     * Opens the item's sheet for a quick reference look.
-     * @param {PointerEvent} event
-     * @param {HTMLElement}  target
-     */
     async _onViewItem(event, target) {
         const uuid = target.dataset.uuid;
         if (!uuid) return;

@@ -1,0 +1,140 @@
+{
+  "DND5E_STORE": {
+    "Header": {
+      "ManagerTitle": "Gerenciador da Loja D&D 5e",
+      "Randomizer": "Randomizador da Loja",
+      "Config": "Config",
+      "ConfigTooltip": "Configurações do Mestre",
+      "SavePreset": "Salvar Perfil",
+      "LoadPreset": "Carregar Perfil",
+      "DeletePreset": "Excluir Perfil Selecionado",
+      "ShowToAll": "Mostrar para Todos",
+      "ShowToPlayer": "Mostrar para Jogador",
+      "CancelBargain": "Cancelar Barganha",
+      "CancelBargainTooltip": "Forçar Cancelamento da Negociação Ativa",
+      "Transfer": "Transferir",
+      "TransferTooltip": "Transferir Moedas",
+      "PCWealth": "Riqueza do PJ:",
+      "PartyWealth": "Riqueza do Grupo:",
+      "MerchantFunds": "Mercador:"
+    },
+    "Tabs": {
+      "Weapons": "Armas",
+      "Armor": "Armaduras e Escudos",
+      "Consumables": "Consumíveis",
+      "Gear": "Equipamentos e Ferramentas",
+      "Magic": "Itens Mágicos e Saques",
+      "Sell": "Meu Inventário",
+      "PartySell": "Inventário do Grupo",
+      "EmptyCategory": "Nenhum item disponível nesta categoria com as configurações atuais do Mestre.",
+      "NoActorWarning": "Aviso: Você não possui um personagem vinculado. Não é possível fazer compras."
+    },
+    "Search": {
+      "Placeholder": "Buscar...",
+      "Clear": "Limpar Busca",
+      "AllTabs": "Buscar em Todas as Abas"
+    },
+    "Sort": {
+      "Label": "Ordenar itens",
+      "Name": "Nome (A–Z)",
+      "PriceAsc": "Preço (Menor → Maior)",
+      "PriceDesc": "Preço (Maior → Menor)",
+      "Rarity": "Raridade"
+    },
+    "Filters": {
+      "Affordable": "Apenas Acessíveis",
+      "Proficient": "Apenas Proficientes",
+      "InStock": "Apenas em Estoque",
+      "Favorites": "Mostrar Apenas Favoritos"
+    },
+    "Item": {
+      "SaleBadge": "OFERTA",
+      "ViewDetails": "Clique para ver detalhes",
+      "Recommended": "Recomendado para seu melhor atributo de combate",
+      "Attunement": "Requer Sintonização",
+      "NotProficient": "Sem Proficiência",
+      "OutOfStock": "Sem Estoque",
+      "Quantity": "Quantidade",
+      "Compare": "Comparar com equipado",
+      "Negotiate": "Negociar Preço",
+      "NegotiateSell": "Negociar Preço de Venda",
+      "Buy": "Comprar",
+      "BuyPersonal": "Comprar com seus fundos",
+      "BuyParty": "Dividir Pagamento com o Grupo",
+      "Sell": "Vender",
+      "AddFavorite": "Adicionar aos Favoritos",
+      "RemoveFavorite": "Remover dos Favoritos",
+      "Price": "Preço",
+      "Stock": "Estoque"
+    },
+    "Buyback": {
+      "Title": "Recompra Recente",
+      "Button": "Recomprar",
+      "Tooltip": "Recomprar este item pelo valor exato da venda"
+    },
+    "Negotiation": {
+      "PlayerOffer": "Oferta do Jogador",
+      "YourOffer": "Sua Oferta",
+      "CounterOffer": "Contraproposta",
+      "GMCounter": "Contraproposta do Mestre",
+      "YourCounter": "Sua Contraproposta",
+      "FinalOffer": "Oferta Final",
+      "YourFinalOffer": "Sua Oferta Final",
+      "PlayerFinalOffer": "Oferta Final do Jogador",
+      "Accept": "Aceitar",
+      "AcceptCounter": "Aceitar Contraproposta",
+      "SendCounter": "Enviar Contraproposta",
+      "SubmitFinal": "Enviar Oferta Final",
+      "Reject": "Recusar",
+      "RollSkillLabel": "Teste de Barganha",
+      "Persuasion": "Persuasão",
+      "Deception": "Enganação",
+      "Intimidation": "Intimidação",
+      "WaitingGM": "Aguardando resposta do Mestre…",
+      "WaitingFinal": "Aguardando decisão final do Mestre…",
+      "Processing": "Processando…"
+    },
+    "Config": {
+      "General": "Geral",
+      "Categories": "Categorias",
+      "Rarities": "Raridades",
+      "Compendiums": "Compêndios Personalizados",
+      "Vendor": "Mercador",
+      "Stock": "Gestão de Estoque",
+      "GroupActor": "Ator de Grupo",
+      "RulesetCurrency": "Regras e Moedas",
+      "StackPurchases": "Empilhar Itens Comprados",
+      "StackPurchasesDesc": "Agrupa automaticamente itens empilháveis (consumíveis, saques, munição) em pilhas existentes no inventário.",
+      "MerchantReserve": "Reserva de Ouro do Mercador",
+      "EnableVendorGold": "Ativar Reserva de Ouro do Mercador",
+      "EnableVendorGoldDesc": "Limita quanto dinheiro o mercador possui para comprar itens dos jogadores.",
+      "VendorGoldAmount": "Reserva Atual",
+      "LinkedNpcActor": "Ator NPC Vinculado",
+      "LinkedNpcHint": "Exibe um botão de loja no Token HUD deste NPC.",
+      "Instructions": "Instruções",
+      "SaveSettings": "Salvar Configurações"
+    },
+    "Randomizer": {
+      "Title": "Randomizador da Loja",
+      "Subtitle": "Configure e sorteie quais itens estarão disponíveis em cada categoria.",
+      "RandomizeAll": "Sortear Todas as Categorias",
+      "ResetAll": "Redefinir Tudo",
+      "Default": "Padrão",
+      "Roll": "Sortear"
+    },
+    "Tagger": {
+      "Price": "Preço",
+      "Rarity": "Raridade",
+      "Header": "Cabeçalho",
+      "SaveMetadata": "Salvar Metadados do Item",
+      "SaveChecked": "Salvar nos Itens Marcados",
+      "DropPrompt": "Arraste e solte um Item ou Pasta aqui para editar os metadados da loja."
+    },
+    "Notifications": {
+      "InsufficientFunds": "Fundos insuficientes para concluir esta transação.",
+      "MerchantNoGold": "O mercador não tem ouro suficiente para comprar este item.",
+      "PackLocked": "Este compêndio está bloqueado. Desbloqueie antes de editar itens.",
+      "InvalidPrice": "Formato de preço inválido. Use valores como 15 gp, 5 sp ou um número."
+    }
+  }
+}
