@@ -1,0 +1,53 @@
+{
+  "folder": "kcYGhKOzjMgba2aR",
+  "name": "Luxury Clothing",
+  "type": "equipment",
+  "img": "icons/equipment/chest/robe-layered-purple.webp",
+  "system": {
+    "description": {
+      "value": "<p>Silks, velvets, and embroidery.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 6,
+      "units": "lb"
+    },
+    "price": {
+      "value": 50,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "clothing"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Gear"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765582660691,
+    "modifiedTime": 1773425864927,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "_id": "KNVjlKNSVodaxgNi",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!KNVjlKNSVodaxgNi"
+}

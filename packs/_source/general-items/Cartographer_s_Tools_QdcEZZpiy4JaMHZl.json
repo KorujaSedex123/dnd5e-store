@@ -1,0 +1,54 @@
+{
+  "folder": "kcYGhKOzjMgba2aR",
+  "name": "Cartographer's Tools",
+  "type": "tool",
+  "img": "icons/tools/navigation/map-nautical-compass.webp",
+  "system": {
+    "description": {
+      "value": "<p>Parchment, ink, and compasses. </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 6,
+      "units": "lb"
+    },
+    "price": {
+      "value": 15,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "art",
+      "baseItem": "cartographer"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Gear"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765582660691,
+    "modifiedTime": 1773425864969,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "_id": "QdcEZZpiy4JaMHZl",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!QdcEZZpiy4JaMHZl"
+}

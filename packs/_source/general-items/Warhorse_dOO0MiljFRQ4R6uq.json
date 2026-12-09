@@ -1,0 +1,53 @@
+{
+  "folder": "l1KLWEgbu42eayLz",
+  "name": "Warhorse",
+  "type": "loot",
+  "img": "icons/environment/creatures/horse-brown.webp",
+  "system": {
+    "description": {
+      "value": "<p>Trained for combat; brave.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 400,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "trade"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Mounts"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765582660691,
+    "modifiedTime": 1773425865052,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "_id": "dOO0MiljFRQ4R6uq",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!dOO0MiljFRQ4R6uq"
+}

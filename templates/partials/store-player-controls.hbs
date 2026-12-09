@@ -1,0 +1,101 @@
+<div class="player-controls">
+    <!-- Stock Display (Players) -->
+    {{#if this.stockEnabled}}
+        {{#if (eq this.stockStatus "out")}}
+            <div class="stock-display">
+                <span class="stock-count stock-out">Out of Stock</span>
+            </div>
+        {{/if}}
+    {{/if}}
+
+    <div class="price-display">
+        {{#if this.isSale}}
+            <span class="item-price sale">
+                <i class="fas fa-coins price-coin-icon"></i>
+                <span class="original">{{storePrice this.originalPrice label=false}}</span>
+                <span class="new">{{storePrice this.price label=false}}</span>
+            </span>
+        {{else}}
+            <span class="item-price">
+            <i class="fas fa-coins price-coin-icon"></i>
+            {{storePrice this.price label=false}}</span>
+        {{/if}}
+    </div>
+
+    <!-- Compare Button (Players Only) -->
+    {{#if this.hasEquippedItem}}
+        <button type="button"
+                class="compare-btn"
+                data-item-uuid="{{this.uuid}}"
+                data-category="{{#if this.compareCategory}}{{this.compareCategory}}{{else}}{{@root.activeTab}}{{/if}}"
+                title="Compare with equipped">
+            <i class="fas fa-scale-unbalanced"></i>
+        </button>
+    {{/if}}
+
+    <!-- Negotiate / Bargain Button (shown when feature is enabled, item is in stock) -->
+    {{#if @root.negotiationsEnabled}}
+        <button type="button"
+                class="bargain-btn"
+                data-action="negotiateItem"
+                data-uuid="{{this.uuid}}"
+                data-price="{{this.price}}"
+                data-name="{{this.name}}"
+                data-img="{{this.img}}"
+                data-type="buy"
+                title="Negotiate Price"
+                {{#if (eq this.stockStatus "out")}}disabled{{/if}}>
+            <i class="fas fa-handshake"></i>
+        </button>
+    {{/if}}
+
+    <!-- Buy Buttons -->
+    {{#if @root.hasPartyActor}}
+        <button type="button"
+                class="buy-btn"
+                data-action="buyItem"
+                data-source="personal"
+                data-id="{{this.id}}"
+                data-uuid="{{this.uuid}}"
+                data-price="{{this.price}}"
+                data-name="{{this.name}}"
+                title="Buy with your own funds"
+                {{#if (or (not this.canBuyPersonal) (eq this.stockStatus "out"))}}disabled{{/if}}>
+            <i class="fas fa-hand-holding-dollar"></i>
+        </button>
+
+        <button type="button"
+                class="buy-btn party-btn"
+                data-action="buyItem"
+                data-source="party"
+                data-id="{{this.id}}"
+                data-uuid="{{this.uuid}}"
+                data-price="{{this.price}}"
+                data-name="{{this.name}}"
+                title="Split Payment with Party Funds"
+                {{#if (or (not this.canBuyParty) (eq this.stockStatus "out"))}}disabled{{/if}}>
+            <i class="fas fa-users"></i>
+        </button>
+    {{else}}
+        <button type="button"
+                class="buy-btn"
+                data-action="buyItem"
+                data-source="personal"
+                data-id="{{this.id}}"
+                data-uuid="{{this.uuid}}"
+                data-price="{{this.price}}"
+                data-name="{{this.name}}"
+                {{#if (or (not this.canBuyPersonal) (eq this.stockStatus "out"))}}disabled{{/if}}>
+            <i class="fas fa-hand-holding-dollar"></i> Buy
+        </button>
+    {{/if}}
+
+    <!-- Favorite Bookmark -->
+    <button type="button"
+            class="fav-btn {{#if this.isFavorited}}active{{/if}}"
+            data-action="toggleFavorite"
+            data-item-name="{{this.name}}"
+            title="{{#if this.isFavorited}}Remove from Favorites{{else}}Add to Favorites{{/if}}">
+        <i class="fas fa-bookmark"></i>
+    </button>
+</div>

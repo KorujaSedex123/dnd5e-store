@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Compiled LevelDB compendium packs (built from packs/_source during CI release or via `npm run pack`)
+packs/*
+!packs/_source/
+!packs/_source/**
+
+# Release / build artifacts
+module.zip
+notes.md
+payload.json
+*.tmp
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

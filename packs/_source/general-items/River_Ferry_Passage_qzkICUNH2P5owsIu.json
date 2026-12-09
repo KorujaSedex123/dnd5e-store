@@ -1,0 +1,54 @@
+{
+  "folder": "vLt3ege2XxuoOvzq",
+  "name": "River Ferry Passage",
+  "type": "loot",
+  "img": "icons/magic/water/wave-water-blue.webp",
+  "system": {
+    "description": {
+      "value": "<p>Crossing rivers or canals using local ferries. Delays common during bad weather.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 5,
+      "denomination": "sp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Transportation Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": "Item.MTIQMFKmS3XAnCfG",
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1769801959421,
+    "modifiedTime": 1773425865117,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "ownership": {
+    "default": 2,
+    "zWDd1mciIe4rp82O": 3
+  },
+  "sort": 100000,
+  "_id": "qzkICUNH2P5owsIu",
+  "_key": "!items!qzkICUNH2P5owsIu"
+}

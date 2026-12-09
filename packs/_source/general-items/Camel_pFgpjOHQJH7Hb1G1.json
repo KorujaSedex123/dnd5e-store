@@ -1,0 +1,53 @@
+{
+  "folder": "l1KLWEgbu42eayLz",
+  "name": "Camel",
+  "type": "loot",
+  "img": "icons/commodities/treasure/figurine-camel.webp",
+  "system": {
+    "description": {
+      "value": "<p>Essential for desert travel; high stamina.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 50,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "trade"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Mounts"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765582660691,
+    "modifiedTime": 1773425865084,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "_id": "pFgpjOHQJH7Hb1G1",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!pFgpjOHQJH7Hb1G1"
+}

@@ -1,0 +1,263 @@
+/*!
+ * D&D 5e: Store
+ * 2025 https://github.com/brunocalado
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3.
+ */
+
+.dnd5e-store-tagger {
+    & .window-content {
+        background: #1a1a1a;
+        color: #e0e0e0;
+        padding: 0;
+    }
+
+    & .store-tagger-container {
+        padding: 15px;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        height: 100%;
+    }
+
+    & .drop-zone {
+        border: 2px dashed #444;
+        border-radius: 8px;
+        height: 200px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #888;
+        transition: all 0.2s;
+        background: rgba(255, 255, 255, 0.02);
+
+        &.hover {
+            border-color: #d4af37;
+            background: rgba(212, 175, 55, 0.1);
+            color: #d4af37;
+        }
+
+        & i {
+            font-size: 3em;
+            margin-bottom: 10px;
+        }
+    }
+
+    & .item-preview {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: #252525;
+        padding: 10px;
+        border-radius: 5px;
+        border: 1px solid #333;
+        position: relative;
+
+        &.drag-over {
+            border-color: #d4af37;
+            background: rgba(212, 175, 55, 0.15);
+            outline: 2px dashed #d4af37;
+            cursor: copy;
+        }
+
+        & img {
+            width: 48px;
+            height: 48px;
+            border: 1px solid #000;
+            border-radius: 4px;
+        }
+
+        & .item-name {
+            font-weight: bold;
+            font-size: 1.1em;
+            flex: 1;
+        }
+    }
+
+    & .clear-btn {
+        background: none;
+        border: none;
+        color: #888;
+        cursor: pointer;
+        padding: 5px;
+
+        &:hover {
+            color: #ff5555;
+        }
+    }
+
+    & .tag-inputs {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    & .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+
+        & label {
+            font-weight: bold;
+            color: #d4af37;
+        }
+
+        & input, & select {
+            background: #111;
+            border: 1px solid #444;
+            color: #fff;
+            padding: 8px;
+            border-radius: 4px;
+        }
+
+        & select {
+            height: 36px;
+            line-height: 1.4;
+        }
+
+        & .batch-field-row,
+        & .price-denom-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+
+            & input {
+                flex: 1;
+                min-width: 0;
+            }
+
+            & select[name="priceDenomination"] {
+                width: 72px;
+                flex-shrink: 0;
+            }
+        }
+
+        & .hint {
+            font-size: 0.8em;
+            color: #666;
+            margin: 0;
+        }
+
+        & code {
+            background: #333;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+    }
+
+    & .save-btn {
+        background: #d4af37;
+        color: #000;
+        border: none;
+        padding: 10px;
+        width: 100%;
+        font-weight: bold;
+        cursor: pointer;
+        border-radius: 4px;
+        transition: background 0.2s;
+
+        &:hover {
+            background: #f1c40f;
+        }
+    }
+
+    /* ── Folder batch mode ──────────────────────────────────────────── */
+
+    & .folder-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 6px 10px;
+        background: #252525;
+        border: 1px solid #333;
+        border-radius: 5px;
+
+        & span {
+            font-weight: bold;
+            color: #d4af37;
+            font-size: 0.95em;
+
+            & i { margin-right: 6px; }
+        }
+    }
+
+    & .folder-item-list {
+        max-height: 200px;
+        overflow-y: auto;
+        border: 1px solid #333;
+        border-radius: 5px;
+        padding: 4px;
+        background: #1e1e1e;
+
+        & .folder-item-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 6px;
+            border-radius: 4px;
+
+            &:hover { background: rgba(212, 175, 55, 0.08); }
+
+            & .item-check-area {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex: 1;
+                min-width: 0;
+                cursor: pointer;
+                user-select: none;
+            }
+
+            & input[type="checkbox"] {
+                flex-shrink: 0;
+                accent-color: #d4af37;
+                width: 18px;
+                height: 18px;
+                cursor: pointer;
+                align-self: center;
+            }
+
+            & .item-thumb {
+                width: 24px;
+                height: 24px;
+                object-fit: cover;
+                border-radius: 3px;
+                border: 1px solid #444;
+                flex-shrink: 0;
+            }
+
+            & .item-name {
+                flex: 1;
+                font-size: 0.85em;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            & .item-type {
+                font-size: 0.75em;
+                color: #aaa;
+                font-style: italic;
+                flex-shrink: 0;
+            }
+
+            & .view-item-btn {
+                flex-shrink: 0;
+                background: none;
+                border: none;
+                color: #666;
+                padding: 2px 5px;
+                cursor: pointer;
+                border-radius: 3px;
+                font-size: 0.8em;
+                line-height: 1;
+                transition: color 0.15s;
+
+                &:hover { color: #d4af37; }
+            }
+        }
+    }
+}

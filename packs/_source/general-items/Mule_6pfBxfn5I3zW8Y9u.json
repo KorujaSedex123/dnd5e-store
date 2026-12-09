@@ -1,0 +1,53 @@
+{
+  "folder": "l1KLWEgbu42eayLz",
+  "name": "Mule",
+  "type": "loot",
+  "img": "icons/creatures/mammals/ox-buffalo-horned-green.webp",
+  "system": {
+    "description": {
+      "value": "<p>Slow and stubborn, but sturdy.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 8,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "trade"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Mounts"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765582660691,
+    "modifiedTime": 1773425864847,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "_id": "6pfBxfn5I3zW8Y9u",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!6pfBxfn5I3zW8Y9u"
+}

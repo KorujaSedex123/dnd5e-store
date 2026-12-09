@@ -1,0 +1,54 @@
+{
+  "folder": "vLt3ege2XxuoOvzq",
+  "name": "Smuggler’s Transport",
+  "type": "loot",
+  "img": "icons/tools/navigation/map-marked-black.webp",
+  "system": {
+    "description": {
+      "value": "<p>Unregistered travel avoiding inspections, borders, or authorities. Risk of betrayal or delays.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 25,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Transportation Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": "Item.xFxOWUUaaBCzsqNk",
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1769801959421,
+    "modifiedTime": 1773425865042,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "ownership": {
+    "default": 2,
+    "zWDd1mciIe4rp82O": 3
+  },
+  "sort": 100000,
+  "_id": "cyOu8zJdwHO6dkDs",
+  "_key": "!items!cyOu8zJdwHO6dkDs"
+}

@@ -1,0 +1,53 @@
+{
+  "folder": "ru4lw1ikqZ7Lh2vz",
+  "name": "Standard Meal (Individual)",
+  "type": "loot",
+  "img": "icons/consumables/food/bowl-ribs-meat-rice-mash-brown-white.webp",
+  "system": {
+    "description": {
+      "value": "<p>Simple stew, bread, and ale.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 3,
+      "denomination": "sp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Lodging & Sustenance"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765582660691,
+    "modifiedTime": 1773425864948,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "_id": "N7akjlJrCivDOSTa",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!N7akjlJrCivDOSTa"
+}

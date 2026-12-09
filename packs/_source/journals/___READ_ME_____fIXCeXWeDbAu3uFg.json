@@ -1,0 +1,377 @@
+{
+  "name": "⚠️ READ ME! ⚠️",
+  "pages": [
+    {
+      "sort": 100000,
+      "name": "⚠️ START HERE!",
+      "type": "text",
+      "_id": "Ycc2hQd2ieYcu1ES",
+      "system": {},
+      "title": {
+        "show": true,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<h2>Player Setup: Linking Characters</h2><p>Each user must have a linked Actor (type: <em>character</em>) assigned to them in Foundry's User Configuration. This enables store purchases, sales, currency transfers, and wealth display in the store interface.</p><h3>Configuration Steps</h3><ol><li><p>Right-click the player's name in the <strong>Player List</strong> (bottom left corner).</p></li><li><p>Select <strong>User Configuration</strong>.</p></li><li><p>In the configuration window, locate the <strong>Player Character</strong> field.</p></li><li><p>Select the desired Actor from the dropdown menu.</p></li></ol><h3>Verification</h3><p>If the setup is correct, the <strong>Player List</strong> will display the Username followed by the Character Name in brackets (for example, <strong>Player2 [Elara]</strong>).</p><h3>Troubleshooting</h3><p>If a player opens the store without a linked Actor, a <strong>red alert</strong> will appear indicating they cannot make purchases.</p><p>To use the <strong>Store Randomizer</strong>, <strong>Limited Stock</strong>, <strong>Price Negotiations</strong>, and <strong>Shared Funds / Party Inventory</strong> features, configure a Group / Party Actor in Store Configuration. Read more:</p><p>@UUID[Compendium.dnd5e-store.journals.JournalEntry.fIXCeXWeDbAu3uFg.JournalEntryPage.acPvDUbb85GK4BiU]{👥 Group / Party Actor}</p>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "zWDd1mciIe4rp82O": 3
+      },
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null,
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "lastModifiedBy": "1XySCPpaFX8RnFhs",
+        "modifiedTime": 1773595708951,
+        "createdTime": null
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.Ycc2hQd2ieYcu1ES"
+    },
+    {
+      "sort": 200000,
+      "name": "🔓 Opening the Store",
+      "type": "text",
+      "_id": "2eJth0FsHPcibDu7",
+      "system": {},
+      "title": {
+        "show": true,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<h3>Opening the Store</h3><p>Both GMs and players can open the store using either of the following methods:</p><ul><li><p><strong>Scene Controls Button:</strong> Open the <strong>Token Controls</strong> on the left toolbar and click <strong>D&amp;D 5e: Open Store</strong> (the balance scale icon). GMs also see the <strong>Store: Item Tagger</strong> button right below it.</p></li><li><p><strong>Macro:</strong> Execute the script macro <code>Store.Open();</code></p></li></ul><p>You can drag this macro to your hotbar: @UUID[Compendium.dnd5e-store.macros.Macro.lWDmGeMZEFxKcsPa]{Store}.</p><h3>Sharing with Players (GM)</h3><p>Once the store window is open, use the window header buttons (top right) to push the store to players:</p><ul><li><p>🌍 <strong>Show to Everyone:</strong> Opens the store interface for all connected players.</p></li><li><p>👤 <strong>Show to Player:</strong> Opens the store interface only for a specific player.</p></li></ul><p>Or use a macro:</p><pre><code>Store.Show(); // Send the current store to all players\nStore.Show({ username: \"PlayerName\" }); // Send to one player\nStore.Show({ store: \"Blacksmith\" }); // Load a profile and send to all</code></pre><p>Drag the prebuilt macro from: @UUID[Compendium.dnd5e-store.macros.Macro.d3GkUwZzrxbSv2VF]{Show Store}.</p>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "zWDd1mciIe4rp82O": 3
+      },
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null,
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "lastModifiedBy": "zWDd1mciIe4rp82O",
+        "modifiedTime": 1769959251848,
+        "createdTime": null
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.2eJth0FsHPcibDu7"
+    },
+    {
+      "sort": 300000,
+      "name": "🛠️ Configuration (GM)",
+      "type": "text",
+      "_id": "bbQY9zgHxE3hTplw",
+      "system": {},
+      "title": {
+        "show": true,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<p>Click <strong>Config</strong> (⚙️) in the top-right corner of the store window to open Store Configuration.</p><p>How to enable Stock, Randomizer, Negotiations, and Shared Wealth: @UUID[Compendium.dnd5e-store.journals.JournalEntry.fIXCeXWeDbAu3uFg.JournalEntryPage.acPvDUbb85GK4BiU]{👥 Group / Party Actor}</p><hr /><h4><strong>1. General</strong></h4><ul><li><p><strong>Group / Party Actor:</strong> Designates a <em>Group</em> actor to store Stock and Randomizer data, enable Price Negotiations, and provide shared party funds and inventory selling.</p></li><li><p><strong>D&amp;D 5e Ruleset (Auto-Detected):</strong> Automatically detects your world's D&amp;D 5e Rules Version — loading <code>dnd5e.equipment24</code> for <strong>2024 (Modern)</strong> rules or <code>dnd5e.items</code> + <code>dnd5e.tradegoods</code> for <strong>2014 (Legacy)</strong> rules.</p></li><li><p><strong>Currency Mode:</strong></p><ul><li><p><strong>All Currencies (pp, gp, ep, sp, cp):</strong> Full 5-coin D&amp;D economy with smart change-making. Preserves platinum and electrum unless needed. Optionally toggle <strong>Include Electrum (ep)</strong> when breaking change.</p></li><li><p><strong>Single Currency Only:</strong> Restricts all prices, balances, and transactions to one chosen coin (default: Gold <code>gp</code>).</p></li><li><p><strong>Disabled (Free / Manual):</strong> Disables automatic wealth deduction so the GM can handle currency manually.</p></li></ul></li><li><p><strong>DMG Rarity Fallback Prices:</strong> Optionally assigns suggested DMG prices to magic items that have no native <code>system.price</code> set (halved for consumables).</p></li><li><p><strong>Epic Items:</strong> Customize label, icon, color, and row visual effect for highlighted items.</p></li><li><p><strong>Price Modifiers:</strong> Global Price Multiplier (50%–300%), Sale Discount (0%–100%), and Sell Ratio (0%–100%).</p></li></ul><h4><strong>2. Categories</strong></h4><ul><li><p>Toggle visibility for standard D&amp;D 5e categories: <strong>Weapons</strong>, <strong>Armor &amp; Shields</strong>, <strong>Consumables</strong>, <strong>Gear &amp; Tools</strong>, <strong>Magic &amp; Loot</strong>, and your <strong>Custom Tab</strong>.</p></li></ul><h4><strong>3. Rarities</strong></h4><ul><li><p>Restrict which rarities (<strong>Mundane</strong>, <strong>Common</strong>, <strong>Uncommon</strong>, <strong>Rare</strong>, <strong>Very Rare</strong>, <strong>Legendary</strong>, <strong>Artifact</strong>) appear in each category.</p></li></ul><h4><strong>4. Custom Compendiums</strong></h4><ul><li><p><strong>Use Default Compendiums:</strong> Toggle the system's built-in 2024/2014 compendiums on or off.</p></li><li><p><strong>Custom Tab Configuration:</strong> Create a dedicated tab linked to one or more custom compendiums, optionally grouped by rarity.</p></li><li><p><strong>Merged Compendiums:</strong> Inject items from external compendiums directly into standard store categories.</p></li></ul><h4><strong>5. Vendor</strong></h4><ul><li><p>Configure Store Name, Vendor Name, Description, and Portrait, set per-character <strong>Relationships</strong> (Hostile → Allied), and optionally enable the <strong>Charisma / Persuasion Modifier</strong> (using either each character's Charisma Modifier or Persuasion Skill bonus).</p></li></ul><h4><strong>6. Stock Management</strong></h4><ul><li><p>Enable <strong>Price Negotiations</strong> and <strong>Limited Stock</strong> (requires a Group / Party Actor), configure default stock per Category and Rarity, and run <strong>Apply Defaults</strong> or <strong>Restock All</strong>.</p></li></ul>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "zWDd1mciIe4rp82O": 3
+      },
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null,
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "lastModifiedBy": "1XySCPpaFX8RnFhs",
+        "modifiedTime": 1773595836086,
+        "createdTime": null
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.bbQY9zgHxE3hTplw"
+    },
+    {
+      "sort": 400000,
+      "name": "📁 Profiles (Presets)",
+      "type": "text",
+      "_id": "U1XszfBud9mpigev",
+      "system": {},
+      "title": {
+        "show": true,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<p>Use the dropdown menu and header buttons to manage different store configurations:</p><ul><li><strong>Save:</strong> Stores the current configuration as a new named profile or overwrites an existing one. Each profile captures all store settings: prices, sale items, hidden items, allowed rarities, stock settings, randomizer options, vendor identity, relationships, currency settings, and compendium configuration.</li><li><strong>Load:</strong> Instantly applies a saved profile to the store (e.g., \"Waterdeep Blacksmith\", \"Goblin Fence\").</li><li><strong>Delete:</strong> Removes a profile that is no longer needed. The <em>Default</em> profile cannot be deleted.</li></ul><blockquote><p><strong>Note:</strong> Epic item states, Limited Stock quantities, and Randomizer options are saved per profile — switching profiles switches them automatically.</p></blockquote>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "zWDd1mciIe4rp82O": 3
+      },
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null,
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "lastModifiedBy": "1XySCPpaFX8RnFhs",
+        "modifiedTime": 1773595980832,
+        "createdTime": null
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.U1XszfBud9mpigev"
+    },
+    {
+      "sort": 500000,
+      "name": "🧪 Homebrew & Custom Content",
+      "type": "text",
+      "_id": "YtpfXzhS0iaT2BOp",
+      "system": {},
+      "title": {
+        "show": false,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<h2>➕ Adding Homebrew to the Store</h2><hr /><h3>🗂️ Custom Shop Tab</h3><p>Create a dedicated tab with custom content — ideal for specialty merchants, mounts &amp; services, or campaign relics.</p><ol><li>Create an <strong>Item Compendium</strong> in your world and populate it with your items.</li><li>Open <strong>Store Configuration</strong> (⚙️) → <strong>Custom Compendiums</strong>.</li><li>Add your compendium under <strong>Custom Tab Configuration</strong>. (By default, the module's bundled <em>General Items</em> pack is linked here.)</li></ol><blockquote><p><strong>Tip:</strong> The store reads D&amp;D 5e's native <code>system.price</code> and <code>system.rarities</code> fields directly! Use the <strong>Item Tagger</strong> to quickly set price, rarity, and custom section headers across single items or entire folders.</p></blockquote><hr /><h3>🧩 Extending Default Tabs</h3><p>Inject homebrew items into existing standard tabs (Weapons, Armor &amp; Shields, Consumables, Gear &amp; Tools, Magic &amp; Loot) without replacing system items:</p><ol><li>Open <strong>Store Configuration</strong> (⚙️) → <strong>Custom Compendiums</strong>.</li><li>Add your compendium to <strong>Merged Compendiums</strong> and select its target category.</li><li>Items matching the category's D&amp;D 5e item types are merged automatically.</li></ol>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "zWDd1mciIe4rp82O": 3
+      },
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null,
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "lastModifiedBy": "1XySCPpaFX8RnFhs",
+        "modifiedTime": 1773596033076,
+        "createdTime": null
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.YtpfXzhS0iaT2BOp"
+    },
+    {
+      "sort": 600000,
+      "name": "🎲 Store Randomizer",
+      "type": "text",
+      "_id": "SqoXdZ1yaCPsXA9v",
+      "system": {},
+      "title": {
+        "show": false,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<h3><strong>Store Randomizer Guide</strong></h3><p>The <strong>Store Randomizer</strong> dynamically generates shop inventory per category instead of manually hiding items or editing prices one by one.</p><blockquote><p><strong>Note:</strong> Locked items in the store are excluded from randomization — their visibility, stock, and price are never modified.</p></blockquote><h4><strong>Parameters per Category</strong></h4><ul><li><p><strong>Items Min / Max:</strong> Controls how many unique items stay visible.</p></li><li><p><strong>Qty Min / Max:</strong> Controls random stock counts when <strong>Limited Stock</strong> is enabled (set Qty Max to <code>0</code> to skip stock changes).</p></li><li><p><strong>Sale Min / Max:</strong> Controls how many visible items are marked \"On Sale.\"</p></li><li><p><strong>Price -% / +%:</strong> Applies random scarcity/surplus price volatility within the configured percentage bounds.</p></li></ul><h4><strong>Controls</strong></h4><ul><li><p><strong>Default:</strong> Resets a category's inputs to profile defaults.</p></li><li><p><strong>Roll:</strong> Randomizes only that category.</p></li><li><p><strong>Randomize All Categories:</strong> Rolls every visible category after confirmation.</p></li><li><p><strong>Reset All:</strong> Clears all hidden items, sales, price overrides, and locks.</p></li></ul>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "zWDd1mciIe4rp82O": 3
+      },
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null,
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "createdTime": 1769786674364,
+        "modifiedTime": 1773596106044,
+        "lastModifiedBy": "1XySCPpaFX8RnFhs"
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.SqoXdZ1yaCPsXA9v"
+    },
+    {
+      "sort": 900000,
+      "name": "👥 Group / Party Actor",
+      "type": "text",
+      "_id": "acPvDUbb85GK4BiU",
+      "system": {},
+      "title": {
+        "show": false,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<h2>Group / Party Actor</h2><p>A D&amp;D 5e <strong>Group</strong> actor stores Stock data, Randomizer state, and Negotiation state, and unlocks shared party funds, currency transfers, split payments, and the Party Inventory sell tab.</p><h3>Configuration</h3><ol><li><p>Create a new Actor with the type <strong>Group</strong>.</p></li><li><p>Open <strong>Store Configuration</strong> (⚙️) → <strong>General</strong> tab and select this actor in the <strong>Group / Party Actor</strong> field.</p></li></ol><h3>⚠️ Warnings</h3><ul><li><p>Deleting this actor permanently deletes all stored Stock and Randomizer data.</p></li><li><p>Remove the Group / Party Actor from Store Configuration before deleting it.</p></li></ul>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "3eQnOSvnfoYbqF31": 3
+      },
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null,
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "createdTime": 1769905130142,
+        "modifiedTime": 1773597629544,
+        "lastModifiedBy": "1XySCPpaFX8RnFhs"
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.acPvDUbb85GK4BiU"
+    },
+    {
+      "sort": 1000000,
+      "name": "🏷️ Item Tagger",
+      "type": "text",
+      "_id": "aKnIG3sfTpMKvYdf",
+      "system": {},
+      "title": {
+        "show": false,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<h1>Item Tagger 🏷️</h1><p>The <strong>Item Tagger</strong> lets GMs quickly set store metadata for single items or entire folders via drag-and-drop.</p><h2>How to Open</h2><ul><li><p>Via <strong>Token Controls</strong> → <strong>Store: Item Tagger</strong> button.</p></li><li><p>Via the macro: <code>Store.EditTags()</code> (@UUID[Compendium.dnd5e-store.macros.Macro.nstAc1jbO2ktwjPB]{Item Tagger}).</p></li></ul><h2>Fields</h2><ul><li><p><strong>Price &amp; Denomination:</strong> Reads and writes native D&amp;D 5e <code>system.price.value</code> and <code>system.price.denomination</code> (<code>pp</code>, <code>gp</code>, <code>ep</code>, <code>sp</code>, <code>cp</code>).</p></li><li><p><strong>Rarity:</strong> Reads and writes native D&amp;D 5e <code>system.rarities</code> (Mundane, Common, Uncommon, Rare, Very Rare, Legendary, Artifact).</p></li><li><p><strong>Header:</strong> Stored as a module flag (<code>flags.dnd5e-store.header</code>) to group items under a named section within a tab (e.g., \"Mounts\", \"Potions\").</p></li></ul><p>Working examples from the bundled pack:</p><p>@UUID[Compendium.dnd5e-store.general-items.Item.pFgpjOHQJH7Hb1G1]{Camel}<br />@UUID[Compendium.dnd5e-store.general-items.Item.pMpRp5mHb0ciEGgo]{Climber's Kit}<br />@UUID[Compendium.dnd5e-store.general-items.Item.jteolML5GNTbw4S7]{Griffon}</p>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "zWDd1mciIe4rp82O": 3
+      },
+      "flags": {},
+      "_stats": {
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null,
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "createdTime": 1770482032731,
+        "modifiedTime": 1773598221965,
+        "lastModifiedBy": "1XySCPpaFX8RnFhs"
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.aKnIG3sfTpMKvYdf"
+    },
+    {
+      "sort": 1100000,
+      "name": "Macros",
+      "type": "text",
+      "_id": "7DChhhcJXuUQV6nP",
+      "system": {},
+      "title": {
+        "show": true,
+        "level": 1
+      },
+      "image": {},
+      "text": {
+        "format": 1,
+        "content": "<h1>Store Macros Guide</h1><p>The <code>Store.Open()</code>, <code>Store.Show()</code>, and <code>Store.EditTags()</code> APIs allow programmatic access to the store.</p><h2>Basic Usage</h2><pre><code>Store.Open(); // Open the store for yourself\nStore.Show(); // GM: Show the current store to all players\nStore.Show({ username: \"PlayerName\" }); // GM: Show to a specific player\nStore.Show({ store: \"Blacksmith\" }); // GM: Load profile and show to all\nStore.Show({ store: \"Tavern\", username: \"Alice\" }); // GM: Profile + specific player\nStore.EditTags(); // GM: Open the Item Tagger</code></pre><h2>Notes</h2><ul><li><p><strong>Profile Names:</strong> Case-sensitive; must match the exact saved profile name.</p></li><li><p><strong>Player Names:</strong> Use the player's Foundry display name.</p></li><li><p><strong>GM Only:</strong> <code>Store.Show()</code> and <code>Store.EditTags()</code> require GM permissions.</p></li></ul>"
+      },
+      "video": {
+        "controls": true,
+        "volume": 0.5
+      },
+      "src": null,
+      "category": null,
+      "ownership": {
+        "default": -1,
+        "1XySCPpaFX8RnFhs": 3
+      },
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14",
+        "systemId": "dnd5e",
+        "systemVersion": "6.1.2",
+        "createdTime": 1779583479822,
+        "modifiedTime": 1779583699901,
+        "lastModifiedBy": "1XySCPpaFX8RnFhs",
+        "compendiumSource": null,
+        "duplicateSource": null,
+        "exportSource": null
+      },
+      "_key": "!journal.pages!fIXCeXWeDbAu3uFg.7DChhhcJXuUQV6nP"
+    }
+  ],
+  "folder": null,
+  "categories": [],
+  "ownership": {
+    "default": 0,
+    "zWDd1mciIe4rp82O": 3
+  },
+  "flags": {},
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765972383612,
+    "modifiedTime": 1765972383645,
+    "lastModifiedBy": "zWDd1mciIe4rp82O"
+  },
+  "_id": "fIXCeXWeDbAu3uFg",
+  "sort": 200000,
+  "_key": "!journal!fIXCeXWeDbAu3uFg"
+}

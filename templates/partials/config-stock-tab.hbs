@@ -1,0 +1,89 @@
+<!-- Negotiations Toggle -->
+<label class="stock-toggle-card {{#if negotiationsEnabled}}active{{/if}} {{#unless stockReady}}disabled{{/unless}}">
+    <input type="checkbox" id="negotiationsEnabledCheckbox" name="negotiationsEnabled"
+           {{checked negotiationsEnabled}} {{#unless stockReady}}disabled{{/unless}}>
+    <div class="card-content">
+        <i class="fas fa-handshake stock-icon"></i>
+        <div class="stock-text">
+            <strong>Enable Price Negotiations</strong>
+            <span class="stock-description">
+                {{#if stockReady}}
+                    Allows players to bargain prices with the GM before buying or selling.
+                {{else}}
+                    <em class="warning">Requires a Group / Party Actor to be configured in the General tab.</em>
+                {{/if}}
+            </span>
+        </div>
+    </div>
+    <div class="toggle-switch">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+    </div>
+</label>
+
+<!-- Stock Toggle -->
+<label class="stock-toggle-card {{#if stockEnabled}}active{{/if}} {{#unless stockReady}}disabled{{/unless}}">
+    <input type="checkbox" id="stockEnabledCheckbox" name="stockEnabled" {{checked stockEnabled}} {{#unless stockReady}}disabled{{/unless}}>
+    <div class="card-content">
+        <i class="fas fa-boxes stock-icon"></i>
+        <div class="stock-text">
+            <strong>Enable Limited Stock System</strong>
+            <span class="stock-description">
+                {{#if stockReady}}
+                    Tracks item quantities and prevents purchases when out of stock.
+                {{else}}
+                    <em class="warning">Requires a Group / Party Actor to be configured in the General tab.</em>
+                {{/if}}
+            </span>
+        </div>
+    </div>
+    <div class="toggle-switch">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+    </div>
+</label>
+
+<h3 style="margin-top: 5px;">Quick Stock Configuration</h3>
+<p class="notes" style="margin-bottom: 8px;">Set default quantities per category and rarity (M = Mundane, C = Common, U = Uncommon, R = Rare, VR = Very Rare, L = Legendary, A = Artifact).</p>
+
+<!-- Stock Table -->
+<div class="stock-table-container">
+    <table class="stock-config-table">
+        <thead>
+            <tr>
+                <th class="stock-cat-col">Category</th>
+                {{#each rarityColumns}}
+                <th class="stock-rarity-col" title="{{this.label}}">{{this.short}}</th>
+                {{/each}}
+            </tr>
+        </thead>
+        <tbody>
+            {{#each stockCategoryDefaults}}
+            <tr>
+                <td class="stock-cat-cell">{{this.label}}</td>
+                {{#each ../rarityColumns as |r|}}
+                <td class="stock-rarity-cell">
+                    <input type="number" name="stockDefaults.{{../this.key}}.{{r.key}}" value="{{lookup ../this.defaults r.key}}" min="0" class="stock-rarity-input" title="{{../this.label}} — {{r.label}}">
+                </td>
+                {{/each}}
+            </tr>
+            {{/each}}
+        </tbody>
+    </table>
+</div>
+
+<h3 style="margin-top: 15px;">Stock Actions</h3>
+<div class="stock-actions" style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+        <span class="notes" style="margin: 0; flex: 1;">Set stock quantities based on the table above:</span>
+        <button type="button" data-action="applyStockDefaults" class="config-btn">
+            <i class="fas fa-magic"></i> Apply Defaults
+        </button>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+        <span class="notes" style="margin: 0; flex: 1;">Reset all items to their default stock quantities:</span>
+        <button type="button" data-action="restockAll" class="config-btn">
+            <i class="fas fa-redo"></i> Restock All
+        </button>
+    </div>
+</div>

@@ -1,0 +1,135 @@
+{
+  "id": "dnd5e-store",
+  "title": "D&D 5e: Store",
+  "version": "1.0.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14",
+    "maximum": "14"
+  },
+  "authors": [
+    {
+      "name": "KorujaSedex123",
+      "url": "https://github.com/KorujaSedex123",
+      "flags": {}
+    },
+    {
+      "name": "Mestre Digital (Original Daggerheart: Store)",
+      "url": "https://github.com/brunocalado/daggerheart-store",
+      "flags": {}
+    }
+  ],
+  "description": "A dynamic, interactive, and fully configurable store for the D&D 5e system in Foundry VTT. Allow your players to purchase weapons, armor, consumables, gear, and magic items directly from an elegant visual interface, while the GM maintains full control over prices, stock, and what is displayed.",
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "6.0.0",
+          "verified": "6.1.2"
+        }
+      }
+    ]
+  },
+  "media": [
+    {
+      "type": "setup",
+      "url": "modules/dnd5e-store/assets/images/thumbnail.webp",
+      "thumbnail": "modules/dnd5e-store/assets/images/thumbnail.webp",
+      "loop": false,
+      "flags": {}
+    }
+  ],
+  "socket": true,
+  "esmodules": [
+    "scripts/module.js"
+  ],
+  "styles": [
+    {
+      "src": "styles/variables.css"
+    },
+    {
+      "src": "styles/store.css"
+    },
+    {
+      "src": "styles/config.css"
+    },
+    {
+      "src": "styles/welcome.css"
+    },
+    {
+      "src": "styles/randomizer.css"
+    },
+    {
+      "src": "styles/tooltips.css"
+    },
+    {
+      "src": "styles/dialogs.css"
+    },
+    {
+      "src": "styles/item-tagger.css"
+    },
+    {
+      "src": "styles/negotiation.css"
+    }
+  ],
+  "packs": [
+    {
+      "label": "General Items",
+      "type": "Item",
+      "name": "general-items",
+      "path": "packs/general-items",
+      "system": "dnd5e",
+      "ownership": {
+        "PLAYER": "OBSERVER",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {},
+      "banner": "modules/dnd5e-store/assets/images/banner.webp"
+    },
+    {
+      "label": "Macros",
+      "type": "Macro",
+      "name": "macros",
+      "path": "packs/macros",
+      "system": "dnd5e",
+      "ownership": {
+        "PLAYER": "OBSERVER",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {},
+      "banner": "modules/dnd5e-store/assets/images/banner.webp"
+    },
+    {
+      "label": "Journals",
+      "type": "JournalEntry",
+      "name": "journals",
+      "path": "packs/journals",
+      "system": "dnd5e",
+      "ownership": {
+        "PLAYER": "OBSERVER",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {},
+      "banner": "modules/dnd5e-store/assets/images/banner.webp"
+    }
+  ],
+  "packFolders": [
+    {
+      "name": "💰 Store",
+      "sorting": "a",
+      "color": "#624d09",
+      "packs": [
+        "general-items",
+        "journals",
+        "macros"
+      ],
+      "folders": []
+    }
+  ],
+  "url": "https://github.com/KorujaSedex123/dnd5e-store",
+  "manifest": "https://github.com/KorujaSedex123/dnd5e-store/releases/latest/download/module.json",
+  "download": "https://github.com/KorujaSedex123/dnd5e-store/releases/latest/download/module.zip",
+  "flags": {}
+}

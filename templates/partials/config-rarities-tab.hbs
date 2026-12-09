@@ -1,0 +1,41 @@
+<p class="notes">Configure which rarities are available for each category. Click column headers to toggle all.</p>
+
+<div class="rarities-matrix-container">
+    <table class="rarities-matrix">
+        <thead>
+            <tr>
+                <th class="category-col">Category</th>
+                {{#each rarityColumns}}
+                <th class="rarity-col rarity-{{this.key}}-header" title="{{this.label}}">
+                    <div class="th-content">
+                        <span>{{this.short}}</span>
+                        <input type="checkbox" class="bulk-col-toggle" data-rarity="{{this.key}}" title="Toggle All {{this.label}}">
+                    </div>
+                </th>
+                {{/each}}
+            </tr>
+        </thead>
+        <tbody>
+            {{#each categories}}
+            {{#if (ne this.key "CustomTab")}}
+            <tr>
+                <td class="category-cell">
+                    <label class="row-label">
+                        <input type="checkbox" class="bulk-row-toggle" data-category="{{this.key}}" title="Toggle All Rarities for {{this.label}}">
+                        <i class="fas {{this.icon}}"></i> {{this.label}}
+                    </label>
+                </td>
+                {{#each ../rarityColumns as |r|}}
+                <td class="rarity-cell">
+                    <label class="rarity-btn r-{{r.key}} {{#if (lookup ../this.rarities r.key)}}active{{/if}}" title="{{r.label}}">
+                        <input type="checkbox" name="rarities.{{../this.key}}.{{r.key}}" {{checked (lookup ../this.rarities r.key)}}>
+                        <span>{{r.short}}</span>
+                    </label>
+                </td>
+                {{/each}}
+            </tr>
+            {{/if}}
+            {{/each}}
+        </tbody>
+    </table>
+</div>

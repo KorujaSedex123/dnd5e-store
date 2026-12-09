@@ -1,0 +1,54 @@
+{
+  "folder": "dpWURbhadOWAKN9g",
+  "name": "Translation & Transcription Service",
+  "type": "loot",
+  "img": "icons/sundries/books/book-embossed-gold-red.webp",
+  "system": {
+    "description": {
+      "value": "<p>Translation of foreign texts or transcription of coded or damaged documents.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 4,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Communications & Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": "Item.VaO9Trmbd379EIAo",
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1769800576720,
+    "modifiedTime": 1773425865106,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "ownership": {
+    "default": 2,
+    "zWDd1mciIe4rp82O": 3
+  },
+  "sort": 0,
+  "_id": "q0V5Jx1Mv2ourVtA",
+  "_key": "!items!q0V5Jx1Mv2ourVtA"
+}

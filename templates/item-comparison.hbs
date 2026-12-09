@@ -1,0 +1,213 @@
+<div class="dnd5e-comparison-tooltip">
+    <div class="comparison-container">
+        {{!-- Left Column: Equipped Item --}}
+        <div class="comparison-column equipped">
+            <div class="column-header">Currently Equipped</div>
+            {{#if hasEquipped}}
+                <div class="item-card">
+                    <img src="{{equipped.img}}" class="item-img" alt="{{equipped.name}}"/>
+                    <div class="item-name">{{equipped.name}}</div>
+                    <div class="rarity-badge rarity-{{equipped.rarity}}">{{equipped.rarityLabel}}</div>
+                    <div class="item-stats">
+                        {{#if equipped.isWeapon}}
+                            {{#if equipped.weaponType}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Type</span>
+                                    <span class="stat-value">{{equipped.weaponType}}</span>
+                                </div>
+                            {{/if}}
+                            {{#if equipped.ability}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Ability</span>
+                                    <span class="stat-value">{{equipped.ability}}</span>
+                                </div>
+                            {{/if}}
+                            {{#if equipped.range}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Range</span>
+                                    <span class="stat-value">{{equipped.range}}</span>
+                                </div>
+                            {{/if}}
+                            {{#if equipped.damageDisplay}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Damage</span>
+                                    <span class="stat-value">{{equipped.damageDisplay}}</span>
+                                </div>
+                            {{/if}}
+                            {{#if equipped.versatileDisplay}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Versatile</span>
+                                    <span class="stat-value">{{equipped.versatileDisplay}}</span>
+                                </div>
+                            {{/if}}
+                            {{#if equipped.mastery}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Mastery</span>
+                                    <span class="stat-value">{{equipped.mastery}}</span>
+                                </div>
+                            {{/if}}
+                        {{else}}
+                            {{!-- Armor / Shield Stats --}}
+                            {{#if equipped.armorType}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Type</span>
+                                    <span class="stat-value">{{equipped.armorType}}</span>
+                                </div>
+                            {{/if}}
+                            <div class="stat-row">
+                                <span class="stat-label">Armor Class</span>
+                                <span class="stat-value">{{equipped.acDisplay}}</span>
+                            </div>
+                            {{#if equipped.maxDex}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Max Dex</span>
+                                    <span class="stat-value">{{equipped.maxDex}}</span>
+                                </div>
+                            {{/if}}
+                            {{#if equipped.minStrength}}
+                                <div class="stat-row">
+                                    <span class="stat-label">Min Strength</span>
+                                    <span class="stat-value">{{equipped.minStrength}}</span>
+                                </div>
+                            {{/if}}
+                            <div class="stat-row">
+                                <span class="stat-label">Stealth</span>
+                                <span class="stat-value">{{#if equipped.stealthDisadvantage}}Disadvantage{{else}}Normal{{/if}}</span>
+                            </div>
+                        {{/if}}
+                    </div>
+                    {{#if equipped.features.length}}
+                        <div class="item-features">
+                            {{#each equipped.features}}
+                                <div class="feature-row">
+                                    <span class="feature-name">{{this.name}}{{#if this.description}}:{{/if}}</span>
+                                    {{#if this.description}}<span class="feature-desc">{{this.description}}</span>{{/if}}
+                                </div>
+                            {{/each}}
+                        </div>
+                    {{/if}}
+                </div>
+            {{else}}
+                <div class="no-item">
+                    <i class="fas fa-times-circle"></i>
+                    <span>No item equipped</span>
+                </div>
+            {{/if}}
+        </div>
+
+        {{!-- Divider --}}
+        <div class="comparison-divider"></div>
+
+        {{!-- Right Column: Store Item --}}
+        <div class="comparison-column store">
+            <div class="column-header">Store Item</div>
+            <div class="item-card">
+                <img src="{{storeItem.img}}" class="item-img" alt="{{storeItem.name}}"/>
+                <div class="item-name">{{storeItem.name}}</div>
+                <div class="rarity-badge rarity-{{storeItem.rarity}}">{{storeItem.rarityLabel}}</div>
+                <div class="item-stats">
+                    {{#if storeItem.isWeapon}}
+                        {{#if storeItem.weaponType}}
+                            <div class="stat-row">
+                                <span class="stat-label">Type</span>
+                                <span class="stat-value">{{storeItem.weaponType}}</span>
+                            </div>
+                        {{/if}}
+                        {{#if storeItem.ability}}
+                            <div class="stat-row">
+                                <span class="stat-label">Ability</span>
+                                <span class="stat-value">{{storeItem.ability}}</span>
+                            </div>
+                        {{/if}}
+                        {{#if storeItem.range}}
+                            <div class="stat-row">
+                                <span class="stat-label">Range</span>
+                                <span class="stat-value {{compareClass storeItem.rangeCompare}}">
+                                    {{storeItem.range}}
+                                    {{compareIcon storeItem.rangeCompare}}
+                                </span>
+                            </div>
+                        {{/if}}
+                        {{#if storeItem.damageDisplay}}
+                            <div class="stat-row">
+                                <span class="stat-label">Damage</span>
+                                <span class="stat-value {{compareClass storeItem.damageCompare}}">
+                                    {{storeItem.damageDisplay}}
+                                    {{compareIcon storeItem.damageCompare}}
+                                </span>
+                            </div>
+                        {{/if}}
+                        {{#if storeItem.versatileDisplay}}
+                            <div class="stat-row">
+                                <span class="stat-label">Versatile</span>
+                                <span class="stat-value">{{storeItem.versatileDisplay}}</span>
+                            </div>
+                        {{/if}}
+                        {{#if storeItem.mastery}}
+                            <div class="stat-row">
+                                <span class="stat-label">Mastery</span>
+                                <span class="stat-value">{{storeItem.mastery}}</span>
+                            </div>
+                        {{/if}}
+                    {{else}}
+                        {{!-- Armor / Shield Stats --}}
+                        {{#if storeItem.armorType}}
+                            <div class="stat-row">
+                                <span class="stat-label">Type</span>
+                                <span class="stat-value">{{storeItem.armorType}}</span>
+                            </div>
+                        {{/if}}
+                        <div class="stat-row">
+                            <span class="stat-label">Armor Class</span>
+                            <span class="stat-value {{compareClass storeItem.acCompare}}">
+                                {{storeItem.acDisplay}}
+                                {{compareIcon storeItem.acCompare}}
+                            </span>
+                        </div>
+                        {{#if storeItem.maxDex}}
+                            <div class="stat-row">
+                                <span class="stat-label">Max Dex</span>
+                                <span class="stat-value">{{storeItem.maxDex}}</span>
+                            </div>
+                        {{/if}}
+                        {{#if storeItem.minStrength}}
+                            <div class="stat-row">
+                                <span class="stat-label">Min Strength</span>
+                                <span class="stat-value">{{storeItem.minStrength}}</span>
+                            </div>
+                        {{/if}}
+                        <div class="stat-row">
+                            <span class="stat-label">Stealth</span>
+                            <span class="stat-value {{compareClass storeItem.stealthCompare}}">
+                                {{#if storeItem.stealthDisadvantage}}Disadvantage{{else}}Normal{{/if}}
+                                {{compareIcon storeItem.stealthCompare}}
+                            </span>
+                        </div>
+                    {{/if}}
+                </div>
+                {{#if storeItem.features.length}}
+                    <div class="item-features">
+                        {{#each storeItem.features}}
+                            <div class="feature-row {{#if this.isGained}}feature-gained{{/if}}">
+                                {{#if this.isGained}}<i class="fas fa-caret-up"></i>{{/if}}
+                                <span class="feature-name">{{this.name}}{{#if this.description}}:{{/if}}</span>
+                                {{#if this.description}}<span class="feature-desc">{{this.description}}</span>{{/if}}
+                            </div>
+                        {{/each}}
+                    </div>
+                {{/if}}
+                {{#if storeItem.lostFeatures.length}}
+                    <div class="item-features">
+                        {{#each storeItem.lostFeatures}}
+                            <div class="feature-row feature-lost">
+                                <i class="fas fa-caret-down"></i>
+                                <span class="feature-name">{{this.name}}{{#if this.description}}:{{/if}}</span>
+                                {{#if this.description}}<span class="feature-desc">{{this.description}}</span>{{/if}}
+                            </div>
+                        {{/each}}
+                    </div>
+                {{/if}}
+            </div>
+        </div>
+    </div>
+</div>

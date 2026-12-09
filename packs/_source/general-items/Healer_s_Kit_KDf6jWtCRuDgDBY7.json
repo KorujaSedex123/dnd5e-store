@@ -1,0 +1,53 @@
+{
+  "folder": "kcYGhKOzjMgba2aR",
+  "name": "Healer's Kit",
+  "type": "consumable",
+  "img": "icons/tools/medical/bandages-gauze.webp",
+  "system": {
+    "description": {
+      "value": "<p>Bandages, salves, and splints.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 3,
+      "units": "lb"
+    },
+    "price": {
+      "value": 5,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "trinket"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Gear"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765582660691,
+    "modifiedTime": 1773425864917,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "_id": "KDf6jWtCRuDgDBY7",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!KDf6jWtCRuDgDBY7"
+}

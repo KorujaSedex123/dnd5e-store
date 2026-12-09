@@ -1,0 +1,53 @@
+{
+  "folder": "kcYGhKOzjMgba2aR",
+  "name": "Fine Clothing",
+  "type": "equipment",
+  "img": "icons/equipment/chest/robe-collared-blue.webp",
+  "system": {
+    "description": {
+      "value": "<p>Respectable attire for nobles or meetings.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 6,
+      "units": "lb"
+    },
+    "price": {
+      "value": 15,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "clothing"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Gear"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1765582660691,
+    "modifiedTime": 1773425864958,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "_id": "NWk9KxMIsem9i9ST",
+  "ownership": {
+    "default": 0
+  },
+  "sort": 0,
+  "_key": "!items!NWk9KxMIsem9i9ST"
+}

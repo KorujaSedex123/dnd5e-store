@@ -1,0 +1,54 @@
+{
+  "folder": "dpWURbhadOWAKN9g",
+  "name": "Courier Service (Local)",
+  "type": "loot",
+  "img": "icons/environment/people/cavalry.webp",
+  "system": {
+    "description": {
+      "value": "<p>A reliable messenger to deliver letters within a city.  </p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 2,
+      "denomination": "sp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Communications & Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1769800576720,
+    "modifiedTime": 1773425864937,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "ownership": {
+    "default": 2,
+    "zWDd1mciIe4rp82O": 3
+  },
+  "_id": "MTIQMFKmS3XAnCfG",
+  "sort": 0,
+  "_key": "!items!MTIQMFKmS3XAnCfG"
+}

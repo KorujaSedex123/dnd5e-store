@@ -1,0 +1,54 @@
+{
+  "folder": "dpWURbhadOWAKN9g",
+  "name": "Legal / Notary Consultation",
+  "type": "loot",
+  "img": "icons/environment/people/commoner.webp",
+  "system": {
+    "description": {
+      "value": "<p>Professional assistance for contracts, wills, land deeds, or official filings.</p>",
+      "chat": ""
+    },
+    "source": {
+      "custom": "D&D 5e Store"
+    },
+    "quantity": 1,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 5,
+      "denomination": "gp"
+    },
+    "rarities": [],
+    "identified": true,
+    "type": {
+      "value": "gear"
+    },
+    "properties": []
+  },
+  "effects": [],
+  "flags": {
+    "dnd5e-store": {
+      "header": "Communications & Services"
+    }
+  },
+  "_stats": {
+    "compendiumSource": null,
+    "duplicateSource": "Item.qzkICUNH2P5owsIu",
+    "exportSource": null,
+    "coreVersion": "14",
+    "systemId": "dnd5e",
+    "systemVersion": "6.1.2",
+    "createdTime": 1769800576720,
+    "modifiedTime": 1773425864893,
+    "lastModifiedBy": "1XySCPpaFX8RnFhs"
+  },
+  "ownership": {
+    "default": 2,
+    "zWDd1mciIe4rp82O": 3
+  },
+  "sort": 0,
+  "_id": "GZDZMCcmNUwwMdNQ",
+  "_key": "!items!GZDZMCcmNUwwMdNQ"
+}
