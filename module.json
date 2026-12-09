@@ -1,7 +1,7 @@
 {
   "id": "dnd5e-store",
   "title": "D&D 5e: Store",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "compatibility": {
     "minimum": "14",
     "verified": "14",

@@ -1,3 +1,11 @@
+# 1.1.1
+
+- [Fixed] **Split Payment & Transaction Atomicity**: reserve limited stock before deducting funds, roll back personal/party gold and stock on failed purchases or buybacks, lock async buy/sell/buyback buttons against double-clicks, and reserve merchant gold atomically before completing player or party sales.
+- [Fixed] **Negotiated Sales & Socket Security**: enforce `vendorGoldReserve` checks and fire `dnd5e-store.sell` when negotiated sales complete; restrict remote negotiation actions so players can only accept GM counter-offers or submit final offers; validate configured `partyActorId`, numeric payloads, and allowed haggling skills (`per`/`dec`/`itm`) in GM query handlers.
+- [Fixed] **Store Config & Item Tagger**: persist `showStockQuantity` when saving configuration, validate Group Actor default ownership (`Observer` or higher), preserve `0%` values in price/discount/relationship settings, and sync both `system.rarity` and `system.rarities` in Item Tagger.
+- [Fixed] **API & Tooltip Hardening**: include `singleCurrency` in the `dnd5e-store.formatPrice` hook payload, align `prePurchase`/`purchase`/`sell` hook fields with `docs/API.md`, include built-in `SHOP_PRESETS` in `Store.GetProfiles()`, include `negotiationsEnabled` in saved profiles, sync linked NPC `profileName` flags on profile rename/delete, use dynamic `CONFIG.DND5E.currencies` rates across store and randomizer math, and strip unsafe HTML attributes/characters in tooltips and dialogs.
+- [Changed] **Modular Refactor & Unit Tests**: extracted `store-tooltips.js`, `store-profiles.js`, and `store-transactions.js` from `store-app.js`, deduplicated shared helpers, and added a 37-test `node:test` suite executed automatically in CI.
+
 # 1.1.0
 
 - [Added] **Localization (EN & PT-BR)**: added `lang/en.json` and `lang/pt-BR.json` (`languages` in `module.json`, bundled in `release.yml`) plus dynamic localized currency abbreviation parsing (`po/pp/pc` alongside `gp/sp/cp`).

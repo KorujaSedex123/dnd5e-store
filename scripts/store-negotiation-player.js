@@ -43,17 +43,17 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
     static DEFAULT_OPTIONS = {
         id: "dnd5e-store-negotiation-player",
         window: {
-            title:     "Negotiate Price",
-            icon:      "fas fa-handshake",
+            title: "Negotiate Price",
+            icon: "fas fa-handshake",
             resizable: false,
-            controls:  []
+            controls: []
         },
         position: { width: 320, height: "auto" },
-        classes:  ["dnd5e-store-negotiation-player"],
+        classes: ["dnd5e-store-negotiation-player"],
         actions: {
             acceptCounter: PlayerNegotiationApp.prototype._onAcceptCounter,
-            submitFinal:   PlayerNegotiationApp.prototype._onSubmitFinal,
-            rollSkill:     PlayerNegotiationApp.prototype._onRollSkill
+            submitFinal: PlayerNegotiationApp.prototype._onSubmitFinal,
+            rollSkill: PlayerNegotiationApp.prototype._onRollSkill
         }
     };
 
@@ -94,11 +94,11 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
         if (options?.force) return;
 
         const partyActor = this._getPartyActor();
-        const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        const flag = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
         if (!flag?.active || flag.playerId !== game.user.id) return;
 
         const confirmed = await DialogV2.confirm({
-            window:  { title: "Cancel Negotiation" },
+            window: { title: "Cancel Negotiation" },
             content: "<p>Close and cancel the active negotiation?</p>"
         });
         if (!confirmed) return false;
@@ -112,25 +112,25 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
 
     async _prepareContext(options) {
         const partyActor = this._getPartyActor();
-        const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY) ?? {};
-        const stage      = flag.stage ?? NEGOTIATION_STAGES.PENDING_GM;
-        const basePrice  = flag.basePrice ?? this.options.basePrice ?? 0;
-        const gmCounter  = flag.gmCounter ?? null;
+        const flag = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY) ?? {};
+        const stage = flag.stage ?? NEGOTIATION_STAGES.PENDING_GM;
+        const basePrice = flag.basePrice ?? this.options.basePrice ?? 0;
+        const gmCounter = flag.gmCounter ?? null;
 
         return {
             flag,
             stage,
-            itemName:         flag.itemName  ?? this.options.itemName,
+            itemName: flag.itemName ?? this.options.itemName,
             basePrice,
-            type:             flag.type      ?? this.options.type,
-            playerOffer:      flag.playerOffer ?? null,
+            type: flag.type ?? this.options.type,
+            playerOffer: flag.playerOffer ?? null,
             gmCounter,
-            skillRoll:        flag.skillRoll ?? null,
-            finalInputValue:  formatInputPrice(gmCounter ?? basePrice),
-            currency:         getSystemCurrency(),
-            currencyMode:     getCurrencyMode(),
-            isPendingGm:      stage === NEGOTIATION_STAGES.PENDING_GM,
-            isPendingPlayer:  stage === NEGOTIATION_STAGES.PENDING_PLAYER,
+            skillRoll: flag.skillRoll ?? null,
+            finalInputValue: formatInputPrice(gmCounter ?? basePrice),
+            currency: getSystemCurrency(),
+            currencyMode: getCurrencyMode(),
+            isPendingGm: stage === NEGOTIATION_STAGES.PENDING_GM,
+            isPendingPlayer: stage === NEGOTIATION_STAGES.PENDING_PLAYER,
             isPendingGmFinal: stage === NEGOTIATION_STAGES.PENDING_GM_FINAL
         };
     }
@@ -177,21 +177,24 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
 
     async _onAcceptCounter(event, target) {
         const partyActor = this._getPartyActor();
-        const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        const flag = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
         if (!flag?.gmCounter) return;
 
         const result = await queryAcceptCounter(flag.gmCounter);
         if (!result.ok) {
             if (result.reason === "insufficient_funds") {
                 ui.notifications.warn("You do not have enough funds to cover this offer.");
-            } else {
+            } else if (result.reason === "merchant_no_gold") {
+                ui.notifications.warn(game.i18n.localize("DND5E_STORE.Notifications.MerchantNoGold"));
+            }
+            else {
                 ui.notifications.error(`${MODULE_ID} | Could not accept counter: ${result.reason}`);
             }
         }
     }
 
     async _onSubmitFinal(event, target) {
-        const input      = this.element?.querySelector("input[name='finalOffer']");
+        const input = this.element?.querySelector("input[name='finalOffer']");
         const finalOffer = parsePriceInput(input?.value ?? "");
 
         if (finalOffer === null || finalOffer <= 0) {
@@ -244,24 +247,24 @@ export class PlayerNegotiationApp extends HandlebarsApplicationMixin(Application
     async _postNegotiationChat(result, agreedPrice, flag) {
         if (!flag?.playerId || flag.playerId !== game.user.id) return;
 
-        const isBuy      = (flag?.type ?? this.options.type) === "buy";
-        const itemName   = flag?.itemName ?? this.options.itemName;
+        const isBuy = (flag?.type ?? this.options.type) === "buy";
+        const itemName = flag?.itemName ?? this.options.itemName;
         const playerName = flag?.playerName ?? game.user.name;
 
         let title, borderColor, body;
 
         if (result === "accepted") {
             borderColor = "#27ae60";
-            title       = "Negotiation Accepted";
-            body        = `
+            title = "Negotiation Accepted";
+            body = `
                 <strong>${playerName}</strong> ${isBuy ? "bought" : "sold"}
                 <strong>${itemName}</strong> for
                 <strong>${formatPrice(agreedPrice)}</strong>
                 <span style="color:var(--color-text-secondary)"> (listed: ${flag?.basePrice != null ? formatPrice(flag.basePrice) : "?"})</span>`;
         } else {
             borderColor = "#C9A060";
-            title       = "Negotiation Cancelled";
-            body        = `The negotiation for <strong>${itemName}</strong> was cancelled.`;
+            title = "Negotiation Cancelled";
+            body = `The negotiation for <strong>${itemName}</strong> was cancelled.`;
         }
 
         const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;

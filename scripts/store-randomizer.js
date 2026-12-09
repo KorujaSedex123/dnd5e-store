@@ -11,18 +11,17 @@ import { CompendiumCache } from "./item-catalog.js";
 import {
     MODULE_ID,
     STANDARD_CATEGORIES,
-    CATEGORY_ITEM_TYPES,
     RARITY_KEYS,
     DEFAULT_ALLOWED_RARITIES
 } from "./store-constants.js";
 import {
-    CURRENCY_TO_CP,
+    getCurrencyRatesCp,
     getCurrencyMode,
     getSingleCurrency,
     getDefaultCompendiumPacks,
     getValidItemTypes,
     classifyItemCategory,
-    isArmorItem,
+    matchesCustomCategory,
     getItemRarity,
     itemPriceToCp,
     normalizePriceCp,
@@ -31,19 +30,6 @@ import {
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-/**
- * Checks whether a document from a custom compendium belongs in `categoryKey`.
- * @param {Item} doc
- * @param {string} categoryKey
- * @returns {boolean}
- */
-function _matchesCustomCategory(doc, categoryKey) {
-    const expectedTypes = CATEGORY_ITEM_TYPES[categoryKey];
-    if (expectedTypes && !expectedTypes.includes(doc.type)) return false;
-    if (categoryKey === "Armor & Shields") return isArmorItem(doc);
-    if ((categoryKey === "Gear & Tools" || categoryKey === "Magic & Loot") && isArmorItem(doc)) return false;
-    return true;
-}
 
 /**
  * Store Randomizer Application (Application V2)
@@ -180,7 +166,7 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
                 await Promise.all(customForCat.map(async (custom) => {
                     const docs = await CompendiumCache.getPackDocuments(custom.pack);
                     for (const doc of docs) {
-                        if (!_matchesCustomCategory(doc, cat.key)) continue;
+                        if (!matchesCustomCategory(doc, cat.key)) continue;
                         const rarity = getItemRarity(doc);
                         if (!catConfig[rarity]) continue;
                         if (seenNames.has(doc.name)) continue;
@@ -268,7 +254,7 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (custom.category !== categoryKey || !custom.pack) continue;
                 const docs = await CompendiumCache.getPackDocuments(custom.pack);
                 for (const doc of docs) {
-                    if (!_matchesCustomCategory(doc, categoryKey)) continue;
+                    if (!matchesCustomCategory(doc, categoryKey)) continue;
                     const rarity = getItemRarity(doc);
                     if (!catConfig[rarity]) continue;
                     if (seenNames.has(doc.name)) continue;
@@ -426,9 +412,9 @@ export class StoreRandomizer extends HandlebarsApplicationMixin(ApplicationV2) {
         for (const item of itemsOnSale) {
             saleItems[item.name] = true;
         }
-
+        const rates = getCurrencyRatesCp();
         const minUnit = getCurrencyMode() === "single"
-            ? (CURRENCY_TO_CP[getSingleCurrency()] ?? CURRENCY_TO_CP.gp)
+            ? (rates[getSingleCurrency()] ?? rates.gp)
             : 1;
 
         for (const item of visibleItems) {

@@ -3,7 +3,8 @@
   "type": "module",
   "scripts": {
     "pack": "node tools/build-packs.mjs pack",
-    "unpack": "node tools/build-packs.mjs unpack"
+    "unpack": "node tools/build-packs.mjs unpack",
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
     "@foundryvtt/foundryvtt-cli": "^3.0.5"

@@ -15,6 +15,7 @@
 import {
     MODULE_ID,
     VALID_ITEM_TYPES,
+    CATEGORY_ITEM_TYPES,
     ARMOR_EQUIPMENT_TYPES,
     RARITY_KEYS,
     STORE_FLAGS
@@ -102,6 +103,38 @@ export function getValidItemTypes() {
 export function isArmorItem(doc) {
     return doc?.type === "equipment" && ARMOR_EQUIPMENT_TYPES.includes(doc.system?.type?.value);
 }
+/**
+ * Checks whether a document from a custom compendium belongs in `categoryKey`.
+ * @param {Object} doc
+ * @param {string} categoryKey
+ * @returns {boolean}
+ */
+export function matchesCustomCategory(doc, categoryKey) {
+    const expectedTypes = CATEGORY_ITEM_TYPES[categoryKey];
+    if (expectedTypes && !expectedTypes.includes(doc?.type)) return false;
+    if (categoryKey === "Armor & Shields") return isArmorItem(doc);
+    if ((categoryKey === "Gear & Tools" || categoryKey === "Magic & Loot") && isArmorItem(doc)) return false;
+    return true;
+}
+
+/**
+ * Escapes HTML special characters for safe interpolation inside dialogs and chat cards.
+ * @param {*} value
+ * @returns {string}
+ */
+export function escapeHtml(value) {
+    const str = value === null || value === undefined ? "" : String(value);
+    if (typeof foundry !== "undefined" && foundry?.utils?.escapeHTML) {
+        return foundry.utils.escapeHTML(str);
+    }
+    return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 
 /**
  * Returns the store rarity key for an item.

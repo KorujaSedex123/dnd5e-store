@@ -11,8 +11,13 @@ import { StoreImportExport } from "./store-import-export.js";
 import { StoreItemTagger } from "./store-item-tagger.js";
 import { StoreWelcome } from "./store-welcome.js";
 import { StockManager } from "./stock-manager.js";
-import { registerQueryHandlers, queryCancelNegotiation, querySellFromParty } from "./socket.js";
-import { MODULE_ID, NEGOTIATION_FLAG_KEY, NEGOTIATION_STAGES } from "./store-constants.js";
+import {
+    registerQueryHandlers,
+    queryCancelNegotiation,
+    querySellFromParty,
+    queryAdjustVendorReserve
+} from "./socket.js";
+import { MODULE_ID, SHOP_PRESETS, NEGOTIATION_FLAG_KEY, NEGOTIATION_STAGES } from "./store-constants.js";
 import { GMNegotiationApp } from "./store-negotiation-gm.js";
 import {
     CURRENCY_LABELS,
@@ -522,7 +527,7 @@ Hooks.once("ready", async () => {
          */
         GetProfiles: () => {
             const profiles = game.settings.get(MODULE_ID, "storeProfiles") || {};
-            return Object.keys(profiles);
+            return [...new Set(["Default", ...Object.keys(SHOP_PRESETS), ...Object.keys(profiles)])];
         },
         /**
          * Restocks all limited-stock items for the active (or named) store profile (GM only).
@@ -630,25 +635,48 @@ Hooks.on("updateActor", async (actor, changes, options, userId) => {
             } else if (fullFlag.itemSource === "party") {
                 // Sell from the Group / Party Actor: delegated to the GM since players only
                 // hold Observer access on it. Proceeds go to the party's own wealth.
-                const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-                if (fullFlag.itemId && partyActorId) {
+                const vendorGoldEnabled = getCurrencyMode() !== "disabled"
+                    && game.settings.get(MODULE_ID, "vendorGoldEnabled");
+
+                if (vendorGoldEnabled && StockManager.getVendorReserve() < fullFlag.agreedPrice) {
+                    ui.notifications.error(game.i18n.localize("DND5E_STORE.Notifications.MerchantNoGold"));
+                } else if (fullFlag.itemId && partyActorId) {
                     const sellResult = await querySellFromParty(partyActorId, fullFlag.itemId, fullFlag.agreedPrice);
                     if (!sellResult.ok) {
                         ui.notifications.error("Could not complete the party sale. The item may already be gone.");
                     } else {
+                        if (vendorGoldEnabled && fullFlag.agreedPrice > 0) {
+                            await queryAdjustVendorReserve(-fullFlag.agreedPrice);
+                        }
                         const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled");
                         if (stockEnabled && fullFlag.itemUuid) {
                             await StockManager.incrementStock(fullFlag.itemUuid, 1);
                         }
+                        Hooks.callAll(`${MODULE_ID}.sell`, {
+                            actor,
+                            itemName:     fullFlag.itemName,
+                            quantity:     1,
+                            totalPriceCp: fullFlag.agreedPrice,
+                            source:       "party"
+                        });
                     }
                 }
             } else {
-                // Sell: verify item still exists before crediting the agreed price.
+                // Sell: verify item still exists and merchant can pay before crediting the agreed price.
+                const vendorGoldEnabled = getCurrencyMode() !== "disabled"
+                    && game.settings.get(MODULE_ID, "vendorGoldEnabled");
                 const itemToDelete = userActor.items.get(fullFlag.itemId);
+
                 if (!itemToDelete) {
                     ui.notifications.error("Could not complete the sale. The item is no longer in your inventory.");
+                } else if (vendorGoldEnabled && StockManager.getVendorReserve() < fullFlag.agreedPrice) {
+                    ui.notifications.error(game.i18n.localize("DND5E_STORE.Notifications.MerchantNoGold"));
                 } else {
                     await removeOneUnit(itemToDelete);
+
+                    if (vendorGoldEnabled && fullFlag.agreedPrice > 0) {
+                        await queryAdjustVendorReserve(-fullFlag.agreedPrice);
+                    }
 
                     const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled");
                     if (stockEnabled && fullFlag.itemUuid) {
@@ -656,6 +684,14 @@ Hooks.on("updateActor", async (actor, changes, options, userId) => {
                     }
 
                     await addGold(userActor, fullFlag.agreedPrice);
+
+                    Hooks.callAll(`${MODULE_ID}.sell`, {
+                        actor:        userActor,
+                        itemName:     fullFlag.itemName,
+                        quantity:     1,
+                        totalPriceCp: fullFlag.agreedPrice,
+                        source:       "personal"
+                    });
                 }
             }
         }

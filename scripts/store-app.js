@@ -12,7 +12,6 @@ import { StoreRandomizer } from "./store-randomizer.js";
 import {
     MODULE_ID,
     STANDARD_CATEGORIES,
-    CATEGORY_ITEM_TYPES,
     RARITY_KEYS,
     RARITY_CONFIG,
     DEFAULT_ALLOWED_RARITIES,
@@ -22,51 +21,33 @@ import {
     NEGOTIATION_FLAG_KEY
 } from "./store-constants.js";
 import {
-    CURRENCY_TO_CP,
+    getCurrencyRatesCp,
     getCurrencyMode,
     getSingleCurrency,
     getDefaultCompendiumPacks,
     getValidItemTypes,
     classifyItemCategory,
+    matchesCustomCategory,
     isArmorItem,
     getItemRarity,
-    getBundleQuantity,
     itemPriceToCp,
     getUnitPriceCp,
     normalizePriceCp,
     getItemHeader,
-    getSystemCurrency,
-    formatPrice,
     formatInputPrice,
     parsePriceInput,
     getActorWealth,
-    deductGold,
-    addGold,
-    addOrStackItem,
-    removeUnits,
-    isActorProficientWithItem,
-    getProjectedEncumbrance,
-    getChatWhisperRecipients,
-    buildChatCard,
     getEpicTextColor,
     getEpicBgColor,
     showStoreDialog,
-    getUnidentifiedDisplayData
+    getUnidentifiedDisplayData,
+    escapeHtml
 } from "./store-utils.js";
 import {
     getActorNegotiationScore,
     getRelationMultiplier,
     getCharismaMultiplier
 } from "./vendor-pricing.js";
-import {
-    queryDepositToParty,
-    queryWithdrawFromParty,
-    querySellFromParty,
-    queryStartNegotiation,
-    queryCancelNegotiation,
-    queryAdjustVendorReserve
-} from "./socket.js";
-import { PlayerNegotiationApp } from "./store-negotiation-player.js";
 import { cleanDescriptionString } from "./item-display.js";
 import {
     getWeaponSummary,
@@ -79,26 +60,28 @@ import {
 } from "./item-stats.js";
 import {
     isComparableCategory,
-    getEquippedItem,
-    buildComparisonData
+    getEquippedItem
 } from "./item-comparison.js";
 import { CompendiumCache, buildStoreCatalogIndex } from "./item-catalog.js";
+import { TooltipManager } from "./store-tooltips.js";
+import {
+    applyProfileByName,
+    openSavePresetDialog,
+    openLoadPresetDialog,
+    openDeletePresetDialog
+} from "./store-profiles.js";
+import {
+    executePurchase,
+    handleBuyItem,
+    handleSellItem,
+    handleSellPartyItem,
+    handleBuybackItem,
+    handleTransferFunds,
+    handleNegotiateItem,
+    handleCancelNegotiation
+} from "./store-transactions.js";
 
-const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
-
-/**
- * Checks whether a document from a custom compendium belongs in `categoryKey`.
- * @param {Item} doc
- * @param {string} categoryKey
- * @returns {boolean}
- */
-function _matchesCustomCategory(doc, categoryKey) {
-    const expectedTypes = CATEGORY_ITEM_TYPES[categoryKey];
-    if (expectedTypes && !expectedTypes.includes(doc.type)) return false;
-    if (categoryKey === "Armor & Shields") return isArmorItem(doc);
-    if ((categoryKey === "Gear & Tools" || categoryKey === "Magic & Loot") && isArmorItem(doc)) return false;
-    return true;
-}
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 /**
  * Main Store Application (Application V2)
@@ -126,8 +109,8 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         this.searchAllTabs = false;
         /** @type {Array<Object>} Session buyback buffer (personal sells, max 10 entries) */
         this.sessionBuyback = [];
-        /** @type {Set<number>} Active tooltip timeout IDs cleared on render/close */
-        this._tooltipTimers = new Set();
+        /** @type {TooltipManager} */
+        this._tooltips = new TooltipManager();
         /** @type {number|null} Debounce timer for cross-tab search re-renders */
         this._searchAllDebounce = null;
         /** @type {boolean} Whether to restore search input focus after a cross-tab search render */
@@ -136,7 +119,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         this.options.window.title = game.settings.get(MODULE_ID, "storeName");
 
         // Listen for actor item updates to refresh compare buttons
-        this._onActorItemUpdate = (item, changes, _options, _userId) => {
+        this._onActorItemUpdate = (item, changes) => {
             if (!game.user.character) return;
             if (item.parent?.id !== game.user.character.id) return;
             if (changes?.system?.equipped !== undefined) {
@@ -154,44 +137,8 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             clearTimeout(this._searchAllDebounce);
             this._searchAllDebounce = null;
         }
-        this._clearAllTooltips();
+        this._tooltips.clearAll();
         super._onClose?.(options);
-    }
-
-    /**
-     * Schedules a tracked tooltip timer so it is automatically cancelled on render/close.
-     * @param {Function} fn
-     * @param {number} delay
-     * @returns {number}
-     */
-    _scheduleTooltipTimer(fn, delay) {
-        const id = setTimeout(() => {
-            this._tooltipTimers.delete(id);
-            fn();
-        }, delay);
-        this._tooltipTimers.add(id);
-        return id;
-    }
-
-    /**
-     * Cancels a tracked tooltip timer.
-     * @param {number|null} id
-     */
-    _cancelTooltipTimer(id) {
-        if (id !== null && id !== undefined) {
-            clearTimeout(id);
-            this._tooltipTimers.delete(id);
-        }
-    }
-
-    /**
-     * Clears all pending tooltip timers and removes any active store tooltips from the DOM.
-     */
-    _clearAllTooltips() {
-        for (const id of this._tooltipTimers) clearTimeout(id);
-        this._tooltipTimers.clear();
-        document.querySelectorAll(".dnd5e-store-tooltip, .vendor-info-tooltip, .dnd5e-comparison-tooltip")
-            .forEach(el => el.remove());
     }
 
     static DEFAULT_OPTIONS = {
@@ -258,25 +205,6 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
     };
 
     /**
-     * Determines the border color for chat messages based on settings.
-     * @param {string} type - The type of action: 'buy', 'sell', 'party', 'transfer'
-     * @returns {string} Hex color code
-     */
-    _getBorderColor(type) {
-        const style = game.settings.get(MODULE_ID, "chatMessageStyle");
-        const defaultColor = "#C9A060";
-        if (style !== "colored") return defaultColor;
-
-        switch (type) {
-            case "buy": return "#c0392b";
-            case "sell": return "#27ae60";
-            case "party": return "#2980b9";
-            case "transfer": return "#8e44ad";
-            default: return defaultColor;
-        }
-    }
-
-    /**
      * Sorts an array of store items in-place according to `this.sortBy`.
      * @param {Array<Object>} items
      * @returns {Array<Object>}
@@ -295,15 +223,8 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    // --- Item Data Builder (shared between standard and custom tab) ---
+    // --- Item Data Builders ---
 
-    /**
-     * Builds the template data object for a single store item.
-     * All internal prices are integer copper pieces (cp).
-     * @param {Object} doc - The item document
-     * @param {Object} opts - Contextual options for building the item
-     * @returns {Object} Item data for the template
-     */
     _buildItemData(doc, opts) {
         const {
             basePrice, isOverridden, isGM, userActor, hasActor, userGold, partyGold,
@@ -319,10 +240,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         const isHidden = hiddenItems[doc.name];
         const isSaleBlocked = blockedSaleItems[doc.name];
         const isPurchaseBlocked = blockedPurchaseItems[doc.name];
-        let hasItem = false;
-        if (hasActor && userActor.items) {
-            hasItem = userActor.items.some(i => i.name === doc.name);
-        }
+        const hasItem = Boolean(hasActor && userActor.items?.some(i => i.name === doc.name));
         const canSell = hasItem && !isSaleBlocked;
 
         const isSale = saleItems[doc.name];
@@ -340,9 +258,8 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             const relationLevels = game.settings.get(MODULE_ID, "vendorRelationLevels") || {};
             const level = relationships[userActor.id] ?? 0;
             if (level !== 0) {
-                const pct = parseInt(relationLevels[String(level)]) || 0;
-                const multiplier = getRelationMultiplier(level, pct);
-                finalPrice = normalizePriceCp(finalPrice * multiplier, { rounding: "ceil" });
+                const pct = parseInt(relationLevels[String(level)], 10) || 0;
+                finalPrice = normalizePriceCp(finalPrice * getRelationMultiplier(level, pct), { rounding: "ceil" });
             }
         }
 
@@ -352,8 +269,9 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             if (negotiationScore !== 0 && vendorCharismaModifier > 0) {
                 const charismaMultiplier = getCharismaMultiplier(negotiationScore, vendorCharismaModifier);
                 const adjusted = normalizePriceCp(finalPrice * charismaMultiplier, { rounding: "ceil" });
+                const rates = getCurrencyRatesCp();
                 const minUnit = currencyMode === "single"
-                    ? (CURRENCY_TO_CP[singleCurrency] ?? CURRENCY_TO_CP.gp)
+                    ? (rates[singleCurrency] ?? rates.gp)
                     : 1;
                 finalPrice = basePrice > 0 ? Math.max(minUnit, adjusted) : adjusted;
             }
@@ -383,7 +301,6 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         }
 
-        // Resolve masked display values for native D&D 5e unidentified items.
         const { name: displayName, img: displayImg } = getUnidentifiedDisplayData(doc);
 
         return {
@@ -412,7 +329,9 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             hasEquippedItem,
             compareCategory,
             isEpic: !!epicItems[doc.name],
-            epicIcon, epicColor, epicLabel,
+            epicIcon,
+            epicColor,
+            epicLabel,
             epicTextColor: getEpicTextColor(epicColor),
             epicBgColor: epicItems[doc.name] ? getEpicBgColor(epicColor) : null,
             epicEffect,
@@ -421,11 +340,10 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /**
-     * Builds the two lists displayed in the player's sell tab.
-     * Prices stacks per individual unit using `unitBasePrice` / `getUnitPriceCp`.
+     * Unified sell-list builder shared by "My Inventory" and "Party Inventory" tabs.
      */
-    async _buildSellTabItems({
-        userActor, sellRatio, blockedSaleItems, priceOverrides, priceMod,
+    async _buildInventorySellItems(actor, {
+        sellRatio, blockedSaleItems, priceOverrides, priceMod,
         useDefaultCompendiums, customCompendiums, customTabCompendiums
     }) {
         const catalogIndex = await buildStoreCatalogIndex({
@@ -435,28 +353,35 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
 
         const sellItems = [];
         const unpricedItems = [];
-        for (const playerItem of userActor.items) {
-            const entry = catalogIndex.get(playerItem.name);
+
+        for (const ownedItem of actor.items) {
+            const entry = catalogIndex.get(ownedItem.name);
+            const isSaleBlocked = !!blockedSaleItems[ownedItem.name];
+            const {
+                isUnidentified,
+                name: displayName,
+                img: displayImg,
+                maskedDescription
+            } = getUnidentifiedDisplayData(ownedItem);
 
             if (!entry) {
-                if (!validTypes.includes(playerItem.type)) continue;
+                if (!validTypes.includes(ownedItem.type)) continue;
 
-                const isSaleBlocked = !!blockedSaleItems[playerItem.name];
-                const { name: sellDisplayName, img: sellDisplayImg, maskedDescription: sellMaskedDesc } = getUnidentifiedDisplayData(playerItem);
-                const rawUnitCp = getUnitPriceCp(playerItem);
+                const rawUnitCp = getUnitPriceCp(ownedItem);
+                const fallbackDesc = maskedDescription ?? cleanDescriptionString(ownedItem.system?.description?.value ?? "");
 
                 if (!rawUnitCp) {
                     unpricedItems.push({
-                        name: sellDisplayName,
-                        img: sellDisplayImg,
+                        name: displayName,
+                        img: displayImg,
                         sellPrice: 0,
                         noPrice: true,
                         canSell: !isSaleBlocked,
                         isSaleBlocked,
                         catalogUuid: null,
-                        description: sellMaskedDesc ?? cleanDescriptionString(playerItem.system?.description?.value ?? ""),
-                        itemId: playerItem.id,
-                        quantity: playerItem.system.quantity ?? 1
+                        description: fallbackDesc,
+                        itemId: ownedItem.id,
+                        quantity: ownedItem.system.quantity ?? 1
                     });
                     continue;
                 }
@@ -465,34 +390,32 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
                 const sellPrice = normalizePriceCp(basePrice * sellRatio, { rounding: "floor" });
 
                 sellItems.push({
-                    name: sellDisplayName,
-                    img: sellDisplayImg,
+                    name: displayName,
+                    img: displayImg,
                     sellPrice,
                     canSell: !isSaleBlocked,
                     isSaleBlocked,
                     catalogUuid: null,
-                    description: sellMaskedDesc ?? cleanDescriptionString(playerItem.system?.description?.value ?? ""),
-                    itemId: playerItem.id,
-                    quantity: playerItem.system.quantity ?? 1
+                    description: fallbackDesc,
+                    itemId: ownedItem.id,
+                    quantity: ownedItem.system.quantity ?? 1
                 });
                 continue;
             }
 
-            const isSaleBlocked = !!blockedSaleItems[playerItem.name];
             const unitBasePrice = entry.unitBasePrice ?? entry.basePrice;
             const sellPrice = normalizePriceCp(unitBasePrice * sellRatio, { rounding: "floor" });
-            const { isUnidentified: sellIsUnidentified, name: sellDisplayName, img: sellDisplayImg, maskedDescription: sellMaskedDesc } = getUnidentifiedDisplayData(playerItem);
 
             sellItems.push({
-                name: sellDisplayName,
-                img: sellIsUnidentified ? sellDisplayImg : (playerItem.img || entry.img),
+                name: displayName,
+                img: isUnidentified ? displayImg : (ownedItem.img || entry.img),
                 sellPrice,
                 canSell: !isSaleBlocked,
                 isSaleBlocked,
                 catalogUuid: entry.uuid,
-                description: sellMaskedDesc ?? (entry.description || ""),
-                itemId: playerItem.id,
-                quantity: playerItem.system.quantity ?? 1
+                description: maskedDescription ?? (entry.description || ""),
+                itemId: ownedItem.id,
+                quantity: ownedItem.system.quantity ?? 1
             });
         }
 
@@ -501,94 +424,6 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         return { items: sellItems, unpriced: unpricedItems };
     }
 
-    /**
-     * Builds the two lists displayed in the player's Party Inventory tab.
-     */
-    async _buildPartySellTabItems({
-        partyActor, sellRatio, blockedSaleItems, priceOverrides, priceMod,
-        useDefaultCompendiums, customCompendiums, customTabCompendiums
-    }) {
-        const catalogIndex = await buildStoreCatalogIndex({
-            priceMod, priceOverrides, useDefaultCompendiums, customCompendiums, customTabCompendiums
-        });
-        const validTypes = getValidItemTypes();
-
-        const sellItems = [];
-        const unpricedItems = [];
-        for (const partyItem of partyActor.items) {
-            const entry = catalogIndex.get(partyItem.name);
-
-            if (!entry) {
-                if (!validTypes.includes(partyItem.type)) continue;
-
-                const isSaleBlocked = !!blockedSaleItems[partyItem.name];
-                const { name: sellDisplayName, img: sellDisplayImg, maskedDescription: sellMaskedDesc } = getUnidentifiedDisplayData(partyItem);
-                const rawUnitCp = getUnitPriceCp(partyItem);
-
-                if (!rawUnitCp) {
-                    unpricedItems.push({
-                        name: sellDisplayName,
-                        img: sellDisplayImg,
-                        sellPrice: 0,
-                        noPrice: true,
-                        canSell: !isSaleBlocked,
-                        isSaleBlocked,
-                        catalogUuid: null,
-                        description: sellMaskedDesc ?? cleanDescriptionString(partyItem.system?.description?.value ?? ""),
-                        itemId: partyItem.id,
-                        quantity: partyItem.system.quantity ?? 1
-                    });
-                    continue;
-                }
-
-                const basePrice = normalizePriceCp(Math.ceil(rawUnitCp * priceMod), { rounding: "ceil" });
-                const sellPrice = normalizePriceCp(basePrice * sellRatio, { rounding: "floor" });
-
-                sellItems.push({
-                    name: sellDisplayName,
-                    img: sellDisplayImg,
-                    sellPrice,
-                    canSell: !isSaleBlocked,
-                    isSaleBlocked,
-                    catalogUuid: null,
-                    description: sellMaskedDesc ?? cleanDescriptionString(partyItem.system?.description?.value ?? ""),
-                    itemId: partyItem.id,
-                    quantity: partyItem.system.quantity ?? 1
-                });
-                continue;
-            }
-
-            const isSaleBlocked = !!blockedSaleItems[partyItem.name];
-            const unitBasePrice = entry.unitBasePrice ?? entry.basePrice;
-            const sellPrice = normalizePriceCp(unitBasePrice * sellRatio, { rounding: "floor" });
-            const { isUnidentified: sellIsUnidentified, name: sellDisplayName, img: sellDisplayImg, maskedDescription: sellMaskedDesc } = getUnidentifiedDisplayData(partyItem);
-
-            sellItems.push({
-                name: sellDisplayName,
-                img: sellIsUnidentified ? sellDisplayImg : (partyItem.img || entry.img),
-                sellPrice,
-                canSell: !isSaleBlocked,
-                isSaleBlocked,
-                catalogUuid: entry.uuid,
-                description: sellMaskedDesc ?? (entry.description || ""),
-                itemId: partyItem.id,
-                quantity: partyItem.system.quantity ?? 1
-            });
-        }
-
-        this._sortItems(sellItems);
-        unpricedItems.sort((a, b) => a.name.localeCompare(b.name));
-        return { items: sellItems, unpriced: unpricedItems };
-    }
-
-    /**
-     * Resolves stock display fields synchronously from a pre-fetched stock map.
-     * @param {string} uuid
-     * @param {boolean} stockEnabled
-     * @param {boolean} showStockQuantity
-     * @param {Object} stockMap
-     * @returns {Object}
-     */
     _getStockFields(uuid, stockEnabled, showStockQuantity, stockMap = {}) {
         if (!stockEnabled) {
             return { stockQuantity: null, stockStatus: "available", stockUnlimited: false, stockEnabled: false, showStockQty: showStockQuantity };
@@ -604,10 +439,6 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             else if (qty <= 5) stockStatus = "low";
         }
         return { stockQuantity, stockStatus, stockUnlimited, stockEnabled: true, showStockQty: showStockQuantity };
-    }
-
-    _extractHeaderTag(item) {
-        return getItemHeader(item);
     }
 
     _separateHiddenGroup(groups, isGM) {
@@ -629,10 +460,6 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         return filtered.length > 0 ? filtered : [{ id: "all", label: "", items: [] }];
     }
 
-    /**
-     * Builds the item list for a single store category (custom-tab or standard category).
-     * Shared by normal active-tab rendering and cross-tab search.
-     */
     async _collectCategoryItems(cat, {
         isGM, userActor, hasActor, sharedOpts, priceMod, priceOverrides,
         hiddenItems, allowedRarities, customCompendiums, customTabCompendiums,
@@ -655,17 +482,16 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
 
                     if (hiddenItems[doc.name] && !isGM) continue;
 
-                    // Consistently apply priceMod to Custom Tab buy prices (matching sell catalog)
                     const cleanBasePrice = normalizePriceCp(Math.ceil(itemPriceToCp(doc) * priceMod), { rounding: "ceil" });
                     let basePrice = cleanBasePrice;
                     let isOverridden = false;
 
-                    if (priceOverrides.hasOwnProperty(doc.name)) {
+                    if (Object.prototype.hasOwnProperty.call(priceOverrides, doc.name)) {
                         basePrice = priceOverrides[doc.name];
                         isOverridden = (basePrice !== cleanBasePrice);
                     }
 
-                    const header = this._extractHeaderTag(doc);
+                    const header = getItemHeader(doc);
 
                     let canCompare = false;
                     let hasEquippedItem = false;
@@ -688,9 +514,9 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
                         canCompare, hasEquippedItem, compareCategory
                     });
 
-                    const { maskedDescription: customTabMaskedDesc } = getUnidentifiedDisplayData(doc);
-                    if (customTabMaskedDesc !== null) {
-                        itemData.description = cleanDescriptionString(customTabMaskedDesc);
+                    const { maskedDescription } = getUnidentifiedDisplayData(doc);
+                    if (maskedDescription !== null) {
+                        itemData.description = cleanDescriptionString(maskedDescription);
                     } else {
                         const rawDesc = String(
                             foundry.utils.getProperty(doc, "system.description.value")
@@ -724,10 +550,10 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             : DEFAULT_ALLOWED_RARITIES;
 
         const packResults = await Promise.all(
-            packsToScan.map(async (packInfo) => {
-                const docs = await CompendiumCache.getPackDocuments(packInfo.id);
-                return { packInfo, docs };
-            })
+            packsToScan.map(async (packInfo) => ({
+                packInfo,
+                docs: await CompendiumCache.getPackDocuments(packInfo.id)
+            }))
         );
 
         const seenNames = new Set();
@@ -738,7 +564,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
                     if (!validTypes.includes(doc.type)) continue;
                     if (classifyItemCategory(doc) !== cat.key) continue;
                 } else {
-                    if (!_matchesCustomCategory(doc, cat.key)) continue;
+                    if (!matchesCustomCategory(doc, cat.key)) continue;
                 }
 
                 if (seenNames.has(doc.name)) continue;
@@ -754,12 +580,12 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
                 let basePrice = cleanBasePrice;
                 let isOverridden = false;
 
-                if (priceOverrides.hasOwnProperty(doc.name)) {
+                if (Object.prototype.hasOwnProperty.call(priceOverrides, doc.name)) {
                     basePrice = priceOverrides[doc.name];
                     isOverridden = (basePrice !== cleanBasePrice);
                 }
 
-                const header = this._extractHeaderTag(doc);
+                const header = getItemHeader(doc);
                 const canCompare = !isGM && hasActor && isComparableCategory(cat.id);
                 const hasEquippedItem = canCompare && !!getEquippedItem(userActor, cat.id, doc);
 
@@ -769,9 +595,9 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
                     canCompare, hasEquippedItem, compareCategory: canCompare ? cat.id : null
                 });
 
-                const { maskedDescription: stdMaskedDesc } = getUnidentifiedDisplayData(doc);
-                if (stdMaskedDesc !== null) {
-                    itemData.description = cleanDescriptionString(stdMaskedDesc);
+                const { maskedDescription } = getUnidentifiedDisplayData(doc);
+                if (maskedDescription !== null) {
+                    itemData.description = cleanDescriptionString(maskedDescription);
                 } else {
                     const rawDesc = String(doc.system?.description?.value ?? doc.system?.description ?? "");
                     itemData.description = buildTooltipContent(doc, cleanDescriptionString(rawDesc));
@@ -786,7 +612,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // --- _prepareContext ---
 
-    async _prepareContext(options) {
+    async _prepareContext(_options) {
         this.options.window.title = game.settings.get(MODULE_ID, "storeName");
 
         const userActor = game.user.character;
@@ -813,10 +639,8 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
 
         const storeProfiles = game.settings.get(MODULE_ID, "storeProfiles") || { "Default": {} };
         const currentProfile = game.settings.get(MODULE_ID, "currentProfile") || "Default";
-        const presetSet = new Set(["Default", ...Object.keys(SHOP_PRESETS), ...Object.keys(storeProfiles)]);
-        const profileKeys = [...presetSet];
+        const profileKeys = [...new Set(["Default", ...Object.keys(SHOP_PRESETS), ...Object.keys(storeProfiles)])];
 
-        // Compute best combat abilities (STR / DEX) for weapon recommendation crown
         let bestCombatAbilities = [];
         if (hasActor && !isGM) {
             const combatAbilities = ["str", "dex"];
@@ -857,7 +681,6 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             sessionBuyback: this.sessionBuyback
         };
 
-        // Vendor identity for player header
         const vendorName    = game.settings.get(MODULE_ID, "vendorName") ?? "";
         const vendorImage   = game.settings.get(MODULE_ID, "vendorImage") ?? "";
         const vendorDescRaw = game.settings.get(MODULE_ID, "vendorDescription") ?? "";
@@ -879,26 +702,24 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             vendorRelationColor = rel.color;
         }
 
-        const vendorDescriptionAttr = (vendorDescRaw || "").replace(/"/g, "&quot;");
-
         Object.assign(context, {
             vendorName,
             vendorImage,
             vendorDescription: vendorDescRaw,
-            vendorDescriptionAttr,
+            vendorDescriptionAttr: (vendorDescRaw || "").replace(/"/g, "&quot;"),
             vendorRelationLabel,
             vendorRelationColor,
             hasVendorIdentity: !!vendorName
         });
 
-        // Load all needed settings once
-        const priceMod = game.settings.get(MODULE_ID, "priceModifier") / 100;
-        const sellRatio = game.settings.get(MODULE_ID, "sellRatio") || 0.5;
+        // Use nullish coalescing (`??`) so valid 0% values are preserved
+        const priceMod = (game.settings.get(MODULE_ID, "priceModifier") ?? 100) / 100;
+        const sellRatio = game.settings.get(MODULE_ID, "sellRatio") ?? 0.5;
+        const saleDiscount = game.settings.get(MODULE_ID, "saleDiscount") ?? 10;
         const allowedRarities = game.settings.get(MODULE_ID, "allowedRarities") || {};
         const hiddenCategories = game.settings.get(MODULE_ID, "hiddenCategories") || {};
         const customCompendiums = game.settings.get(MODULE_ID, "customCompendiums") || [];
         const priceOverrides = game.settings.get(MODULE_ID, "priceOverrides") || {};
-        const saleDiscount = game.settings.get(MODULE_ID, "saleDiscount") || 10;
         const saleItems = game.settings.get(MODULE_ID, "saleItems") || {};
         const hiddenItems = game.settings.get(MODULE_ID, "hiddenItems") || {};
         const blockedSaleItems = game.settings.get(MODULE_ID, "blockedSaleItems") || {};
@@ -914,11 +735,11 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         const vendorCharismaModifier = game.settings.get(MODULE_ID, "vendorCharismaModifier") ?? 1.5;
         const vendorCharismaSource = game.settings.get(MODULE_ID, "vendorCharismaSource") || "cha";
 
-        const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled") && !!partyActor;
-        const showStockQuantity = game.settings.get(MODULE_ID, "showStockQuantity");
+        const stockEnabled = Boolean(game.settings.get(MODULE_ID, "stockEnabled")) && !!partyActor;
+        const showStockQuantity = game.settings.get(MODULE_ID, "showStockQuantity") ?? true;
         const stockMap = stockEnabled ? StockManager.getStockMap() : {};
 
-        const negotiationsEnabled = game.settings.get(MODULE_ID, "negotiationsEnabled") && !!partyActor;
+        const negotiationsEnabled = Boolean(game.settings.get(MODULE_ID, "negotiationsEnabled")) && !!partyActor;
         const negotiation = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY) ?? null;
         Object.assign(context, {
             negotiationsEnabled,
@@ -943,8 +764,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         const useDefaultCompendiums = game.settings.get(MODULE_ID, "useDefaultCompendiums");
         const validTypes = getValidItemTypes();
 
-        const hasCustomTab = customTabCompendiums.some(p => p && p.trim() !== "");
-        if (hasCustomTab) {
+        if (customTabCompendiums.some(p => p && p.trim() !== "")) {
             categories.push({ id: "custom-tab", label: customTabName || "General", key: "CustomTab" });
         }
 
@@ -961,12 +781,9 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         context.partySellItems = [];
         context.partySellItemsUnpriced = [];
 
-        if (categories.length > 0) {
-            const currentTabExists = categories.find(c => c.id === this.activeTab);
-            if (!currentTabExists) {
-                this.activeTab = categories[0].id;
-                context.activeTab = this.activeTab;
-            }
+        if (categories.length > 0 && !categories.find(c => c.id === this.activeTab)) {
+            this.activeTab = categories[0].id;
+            context.activeTab = this.activeTab;
         }
 
         const collectArgs = {
@@ -975,7 +792,11 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             useDefaultCompendiums, validTypes, stockEnabled, showStockQuantity, stockMap
         };
 
-        // Cross-tab search mode for shop tabs
+        const sellArgs = {
+            sellRatio, blockedSaleItems, priceOverrides, priceMod,
+            useDefaultCompendiums, customCompendiums, customTabCompendiums
+        };
+
         const trimmedQuery = this.searchQuery.trim().toLowerCase();
         const isCrossTabSearchActive = this.searchAllTabs
             && trimmedQuery.length > 0
@@ -989,23 +810,17 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
             }
 
             if (cat.id === "sell") {
-                const { items: sellItems, unpriced: sellItemsUnpriced } = await this._buildSellTabItems({
-                    userActor, sellRatio, blockedSaleItems, priceOverrides,
-                    priceMod, useDefaultCompendiums, customCompendiums, customTabCompendiums
-                });
-                context.sellItems = sellItems;
-                context.sellItemsUnpriced = sellItemsUnpriced;
+                const { items, unpriced } = await this._buildInventorySellItems(userActor, sellArgs);
+                context.sellItems = items;
+                context.sellItemsUnpriced = unpriced;
                 context.tabs["sell"] = [];
                 continue;
             }
 
             if (cat.id === "party-sell") {
-                const { items: partySellItems, unpriced: partySellItemsUnpriced } = await this._buildPartySellTabItems({
-                    partyActor, sellRatio, blockedSaleItems, priceOverrides,
-                    priceMod, useDefaultCompendiums, customCompendiums, customTabCompendiums
-                });
-                context.partySellItems = partySellItems;
-                context.partySellItemsUnpriced = partySellItemsUnpriced;
+                const { items, unpriced } = await this._buildInventorySellItems(partyActor, sellArgs);
+                context.partySellItems = items;
+                context.partySellItemsUnpriced = unpriced;
                 context.tabs["party-sell"] = [];
                 continue;
             }
@@ -1025,17 +840,11 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
                     });
                     if (matching.length > 0) {
                         this._sortItems(matching);
-                        allGroups.push({
-                            id: `search-${shopCat.id}`,
-                            label: `${shopCat.label}`,
-                            items: matching
-                        });
+                        allGroups.push({ id: `search-${shopCat.id}`, label: `${shopCat.label}`, items: matching });
                     }
                 }
 
-                context.tabs[cat.id] = isGM
-                    ? this._separateHiddenGroup(allGroups, true)
-                    : allGroups;
+                context.tabs[cat.id] = isGM ? this._separateHiddenGroup(allGroups, true) : allGroups;
                 continue;
             }
 
@@ -1049,66 +858,63 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
                 continue;
             }
 
-            // Standard category rarity + header grouping
-            const rarityGroups = {};
-            for (const r of RARITY_KEYS) {
-                rarityGroups[r] = { id: r, label: RARITY_CONFIG[r].label, order: RARITY_CONFIG[r].order, items: [] };
-            }
-            for (const itemData of items) {
-                const r = itemData.rarity || "mundane";
-                if (rarityGroups[r]) rarityGroups[r].items.push(itemData);
-            }
-
-            const groupMap = {};
-            for (const r of RARITY_KEYS) {
-                const rItems = rarityGroups[r].items;
-                if (rItems.length === 0) continue;
-
-                const rarityLabel = RARITY_CONFIG[r].label;
-                const order = RARITY_CONFIG[r].order;
-                const hasHeaders = rItems.some(i => i.header);
-
-                if (!hasHeaders) {
-                    this._sortItems(rItems);
-                    groupMap[`rarity-${r}`] = { id: `rarity-${r}`, label: rarityLabel, order, items: rItems };
-                } else {
-                    const noHeaderItems = [];
-                    const headerGroups = {};
-                    for (const item of rItems) {
-                        if (item.header) {
-                            if (!headerGroups[item.header]) headerGroups[item.header] = [];
-                            headerGroups[item.header].push(item);
-                        } else {
-                            noHeaderItems.push(item);
-                        }
-                    }
-                    if (noHeaderItems.length > 0) {
-                        this._sortItems(noHeaderItems);
-                        groupMap[`rarity-${r}`] = { id: `rarity-${r}`, label: rarityLabel, order, items: noHeaderItems };
-                    }
-                    Object.keys(headerGroups).sort().forEach(header => {
-                        const key = `rarity-${r}-${header}`;
-                        this._sortItems(headerGroups[header]);
-                        groupMap[key] = { id: key, label: `${rarityLabel} - ${header}`, order, items: headerGroups[header] };
-                    });
-                }
-            }
-
-            const standardGroups = Object.values(groupMap)
-                .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
-
-            context.tabs[cat.id] = isGM ? this._separateHiddenGroup(standardGroups, true) : standardGroups;
+            context.tabs[cat.id] = this._groupStandardItems(items, isGM);
         }
 
         return context;
     }
 
-    /**
-     * Groups custom tab items into rarity/header groups.
-     * @param {Array} items
-     * @param {boolean} useRarityGrouping
-     * @returns {Array}
-     */
+    _groupStandardItems(items, isGM) {
+        const rarityGroups = {};
+        for (const r of RARITY_KEYS) {
+            rarityGroups[r] = { id: r, label: RARITY_CONFIG[r].label, order: RARITY_CONFIG[r].order, items: [] };
+        }
+        for (const itemData of items) {
+            const r = itemData.rarity || "mundane";
+            if (rarityGroups[r]) rarityGroups[r].items.push(itemData);
+        }
+
+        const groupMap = {};
+        for (const r of RARITY_KEYS) {
+            const rItems = rarityGroups[r].items;
+            if (rItems.length === 0) continue;
+
+            const rarityLabel = RARITY_CONFIG[r].label;
+            const order = RARITY_CONFIG[r].order;
+            const hasHeaders = rItems.some(i => i.header);
+
+            if (!hasHeaders) {
+                this._sortItems(rItems);
+                groupMap[`rarity-${r}`] = { id: `rarity-${r}`, label: rarityLabel, order, items: rItems };
+            } else {
+                const noHeaderItems = [];
+                const headerGroups = {};
+                for (const item of rItems) {
+                    if (item.header) {
+                        if (!headerGroups[item.header]) headerGroups[item.header] = [];
+                        headerGroups[item.header].push(item);
+                    } else {
+                        noHeaderItems.push(item);
+                    }
+                }
+                if (noHeaderItems.length > 0) {
+                    this._sortItems(noHeaderItems);
+                    groupMap[`rarity-${r}`] = { id: `rarity-${r}`, label: rarityLabel, order, items: noHeaderItems };
+                }
+                Object.keys(headerGroups).sort().forEach(header => {
+                    const key = `rarity-${r}-${header}`;
+                    this._sortItems(headerGroups[header]);
+                    groupMap[key] = { id: key, label: `${rarityLabel} - ${header}`, order, items: headerGroups[header] };
+                });
+            }
+        }
+
+        const standardGroups = Object.values(groupMap)
+            .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+
+        return isGM ? this._separateHiddenGroup(standardGroups, true) : standardGroups;
+    }
+
     _groupCustomItems(items, useRarityGrouping) {
         const groups = [];
 
@@ -1167,14 +973,13 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         return groups;
     }
 
-    // --- _onRender ---
+    // --- _onRender & DOM Setup ---
 
     _onRender(context, options) {
-        this._clearAllTooltips();
+        this._tooltips.clearAll();
         super._onRender(context, options);
         const html = this.element;
 
-        // AppV2: `this.window.title` is the <h1 class="window-title"> element
         if (this.window?.title) {
             this.window.title.textContent = this.options.window.title;
         }
@@ -1185,9 +990,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         this._setupPriceInputs(html);
         this._setupStockInputs(html);
         this._setupItemImages(html);
-        this._setupDescriptionTooltips(html);
-        this._setupComparisonTooltips(html);
-        this._setupVendorTooltip(html);
+        this._tooltips.bindAll(html);
         this._setupTabSwitching(html);
 
         if (this._restoreSearchFocus) {
@@ -1202,8 +1005,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _setupSearchInputs(html) {
-        const searchInputs = html.querySelectorAll(".store-search");
-        searchInputs.forEach(searchInput => {
+        html.querySelectorAll(".store-search").forEach(searchInput => {
             searchInput.value = this.searchQuery;
             const tabContent = searchInput.closest(".tab");
             if (tabContent) this._applyRowFilters(tabContent);
@@ -1225,8 +1027,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _setupSortSelects(html) {
-        const sortSelects = html.querySelectorAll(".store-sort-select");
-        sortSelects.forEach(select => {
+        html.querySelectorAll(".store-sort-select").forEach(select => {
             select.value = this.sortBy;
             select.addEventListener("change", (e) => {
                 this.sortBy = e.target.value || "name";
@@ -1236,18 +1037,16 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _setupSliders(html) {
-        const sliders = html.querySelectorAll("input[type='range']");
-        sliders.forEach(range => {
+        html.querySelectorAll("input[type='range']").forEach(range => {
             const display = range.nextElementSibling;
-            if (display && display.classList.contains("range-value")) {
+            if (display?.classList.contains("range-value")) {
                 range.addEventListener("input", (e) => { display.innerText = `${e.target.value}%`; });
             }
         });
     }
 
     _setupPriceInputs(html) {
-        const priceInputs = html.querySelectorAll(".gm-price-input");
-        priceInputs.forEach(input => {
+        html.querySelectorAll(".gm-price-input").forEach(input => {
             input.dataset.prevValue = input.value;
             input.addEventListener("focus", () => { input.dataset.prevValue = input.value; });
             input.addEventListener("change", this._onPriceOverrideChange.bind(this));
@@ -1255,15 +1054,14 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _setupStockInputs(html) {
-        const stockInputs = html.querySelectorAll(".gm-stock-input");
-        stockInputs.forEach(input => {
+        html.querySelectorAll(".gm-stock-input").forEach(input => {
             input.addEventListener("change", async (e) => {
                 const itemUuid = e.target.dataset.uuid;
                 const value = e.target.value.trim();
                 if (value === "" || value === "\u221E") {
                     await StockManager.setStock(itemUuid, 0, true);
                 } else {
-                    const qty = parseInt(value);
+                    const qty = parseInt(value, 10);
                     if (!isNaN(qty) && qty >= 0) await StockManager.setStock(itemUuid, qty, false);
                 }
             });
@@ -1271,188 +1069,12 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _setupItemImages(html) {
-        const itemImages = html.querySelectorAll(".item-image");
-        itemImages.forEach(img => {
+        html.querySelectorAll(".item-image").forEach(img => {
             img.addEventListener("click", async (e) => {
                 const uuid = e.currentTarget.dataset.uuid;
                 if (!uuid) return;
                 const doc = await fromUuid(uuid);
-                if (doc && doc.sheet) doc.sheet.render(true);
-            });
-        });
-    }
-
-    _setupDescriptionTooltips(html) {
-        const itemNames = html.querySelectorAll(".store-item-name[data-item-desc]");
-        let tooltipTimeout = null;
-
-        itemNames.forEach(nameEl => {
-            nameEl.addEventListener("mouseenter", (e) => {
-                const text = e.currentTarget.dataset.itemDesc;
-                if (!text) return;
-                const target = e.currentTarget;
-                this._cancelTooltipTimer(tooltipTimeout);
-
-                tooltipTimeout = this._scheduleTooltipTimer(async () => {
-                    document.querySelectorAll(".dnd5e-store-tooltip").forEach(t => t.remove());
-
-                    let resolvedText = text;
-                    const uuidPattern = /@UUID\[([^\]]+)\](?:\{([^}]+)\})?/g;
-                    const matches = [...text.matchAll(uuidPattern)];
-                    for (const match of matches) {
-                        const [full, uuid, label] = match;
-                        if (label) {
-                            resolvedText = resolvedText.replace(full, label);
-                        } else {
-                            try {
-                                const doc = await fromUuid(uuid);
-                                resolvedText = resolvedText.replace(full, doc?.name ?? uuid);
-                            } catch {
-                                resolvedText = resolvedText.replace(full, uuid);
-                            }
-                        }
-                    }
-
-                    if (!target.isConnected) return;
-
-                    const tooltip = document.createElement("div");
-                    tooltip.className = "dnd5e-store-tooltip";
-                    const sanitized = resolvedText.replace(/<(?!\/?(?:p|br|b|i|em|strong|ul|ol|li|span|hr)\b)[^>]*>/gi, "");
-                    tooltip.innerHTML = sanitized;
-                    document.body.appendChild(tooltip);
-
-                    const rect = target.getBoundingClientRect();
-                    tooltip.style.left = `${rect.left}px`;
-                    tooltip.style.top = `${rect.bottom + 8}px`;
-
-                    const tooltipRect = tooltip.getBoundingClientRect();
-                    if (tooltipRect.right > window.innerWidth - 10) tooltip.style.left = `${window.innerWidth - tooltipRect.width - 10}px`;
-                    if (tooltipRect.bottom > window.innerHeight - 10) tooltip.style.top = `${rect.top - tooltipRect.height - 8}px`;
-                }, 600);
-            });
-
-            nameEl.addEventListener("mouseleave", () => {
-                this._cancelTooltipTimer(tooltipTimeout);
-                tooltipTimeout = null;
-                document.querySelectorAll(".dnd5e-store-tooltip").forEach(t => t.remove());
-            });
-        });
-    }
-
-    _setupVendorTooltip(html) {
-        const trigger = html.querySelector(".vendor-info-trigger");
-        if (!trigger) return;
-
-        let tooltipEl = null;
-        let showTimeout = null;
-
-        trigger.addEventListener("mouseenter", () => {
-            this._cancelTooltipTimer(showTimeout);
-            showTimeout = this._scheduleTooltipTimer(async () => {
-                document.querySelectorAll(".vendor-info-tooltip").forEach(t => t.remove());
-
-                const templateData = {
-                    vendorName:          trigger.dataset.vendorName     ?? "",
-                    vendorImage:         trigger.dataset.vendorImage    ?? "",
-                    vendorDescription:   trigger.dataset.vendorDesc     ?? "",
-                    vendorRelationLabel: trigger.dataset.vendorRelation ?? "",
-                    vendorRelationColor: trigger.dataset.vendorRelationColor ?? "#95a5a6"
-                };
-
-                const templatePath = "modules/dnd5e-store/templates/partials/vendor-tooltip.hbs";
-                const tooltipHtml = await foundry.applications.handlebars.renderTemplate(templatePath, templateData);
-
-                if (!trigger.isConnected) return;
-
-                const container = document.createElement("div");
-                container.innerHTML = tooltipHtml;
-                tooltipEl = container.firstElementChild;
-                document.body.appendChild(tooltipEl);
-
-                const rect    = trigger.getBoundingClientRect();
-                const tipRect = tooltipEl.getBoundingClientRect();
-                let top  = rect.top - tipRect.height - 10;
-                if (top < 10) top = rect.bottom + 10;
-                let left = rect.left + (rect.width / 2) - (tipRect.width / 2);
-                if (left < 10) left = 10;
-                if (left + tipRect.width > window.innerWidth - 10) left = window.innerWidth - tipRect.width - 10;
-
-                tooltipEl.style.position = "fixed";
-                tooltipEl.style.left     = `${left}px`;
-                tooltipEl.style.top      = `${top}px`;
-                tooltipEl.style.zIndex   = "10000";
-            }, 400);
-        });
-
-        trigger.addEventListener("mouseleave", () => {
-            this._cancelTooltipTimer(showTimeout);
-            showTimeout = null;
-            if (tooltipEl) { tooltipEl.remove(); tooltipEl = null; }
-        });
-    }
-
-    _setupComparisonTooltips(html) {
-        const compareBtns = html.querySelectorAll(".compare-btn");
-        let compareTooltipTimeout = null;
-        let compareTooltipRemoveTimeout = null;
-
-        compareBtns.forEach(btn => {
-            btn.addEventListener("mouseenter", async (e) => {
-                const target = e.currentTarget;
-                const itemUuid = target.dataset.itemUuid;
-                const category = target.dataset.category;
-                const actor = game.user.character;
-                if (!actor) return;
-
-                this._cancelTooltipTimer(compareTooltipTimeout);
-                this._cancelTooltipTimer(compareTooltipRemoveTimeout);
-
-                compareTooltipTimeout = this._scheduleTooltipTimer(async () => {
-                    document.querySelectorAll(".dnd5e-comparison-tooltip").forEach(t => t.remove());
-
-                    const comparisonData = await buildComparisonData(itemUuid, category, actor);
-                    if (!comparisonData || !target.isConnected) return;
-
-                    const templatePath = "modules/dnd5e-store/templates/item-comparison.hbs";
-                    const tooltipHtml = await foundry.applications.handlebars.renderTemplate(templatePath, comparisonData);
-
-                    if (!target.isConnected) return;
-
-                    const tooltipContainer = document.createElement("div");
-                    tooltipContainer.innerHTML = tooltipHtml;
-                    const tooltip = tooltipContainer.firstElementChild;
-                    document.body.appendChild(tooltip);
-
-                    const rect = target.getBoundingClientRect();
-                    const tooltipRect = tooltip.getBoundingClientRect();
-                    let top = rect.top - tooltipRect.height - 10;
-                    if (top < 10) top = rect.bottom + 10;
-                    let left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
-                    if (left < 10) left = 10;
-                    if (left + tooltipRect.width > window.innerWidth - 10) left = window.innerWidth - tooltipRect.width - 10;
-                    if (top + tooltipRect.height > window.innerHeight - 10) top = window.innerHeight - tooltipRect.height - 10;
-
-                    tooltip.style.position = "fixed";
-                    tooltip.style.left = `${left}px`;
-                    tooltip.style.top = `${top}px`;
-                    tooltip.style.zIndex = "10000";
-
-                    tooltip.addEventListener("mouseenter", () => {
-                        this._cancelTooltipTimer(compareTooltipRemoveTimeout);
-                        compareTooltipRemoveTimeout = null;
-                    });
-                    tooltip.addEventListener("mouseleave", () => {
-                        compareTooltipRemoveTimeout = this._scheduleTooltipTimer(() => { tooltip.remove(); }, 200);
-                    });
-                }, 400);
-            });
-
-            btn.addEventListener("mouseleave", () => {
-                this._cancelTooltipTimer(compareTooltipTimeout);
-                compareTooltipTimeout = null;
-                compareTooltipRemoveTimeout = this._scheduleTooltipTimer(() => {
-                    document.querySelectorAll(".dnd5e-comparison-tooltip").forEach(t => t.remove());
-                }, 200);
+                if (doc?.sheet) doc.sheet.render(true);
             });
         });
     }
@@ -1488,30 +1110,19 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
     _applyRowFilters(tabContent) {
         const query = tabContent.querySelector(".store-search")?.value.toLowerCase() ?? "";
         const favs = this.favoritedItems ?? {};
-        const rows = tabContent.querySelectorAll(".store-row");
-        rows.forEach(row => {
+        tabContent.querySelectorAll(".store-row").forEach(row => {
             const name = row.querySelector(".store-item-name")?.innerText.toLowerCase() ?? "";
             const matchesSearch = name.includes(query);
-            const matchesFav = !this.showFavoritesOnly
-                || row.dataset.itemName === undefined
-                || !!favs[row.dataset.itemName];
-            const matchesAffordable = !this.filterAffordable
-                || row.dataset.affordable === undefined
-                || row.dataset.affordable === "true";
-            const matchesProficient = !this.filterProficient
-                || row.dataset.proficient === undefined
-                || row.dataset.proficient !== "false";
-            const matchesInStock = !this.filterInStock
-                || row.dataset.inStock === undefined
-                || row.dataset.inStock !== "false";
+            const matchesFav = !this.showFavoritesOnly || row.dataset.itemName === undefined || !!favs[row.dataset.itemName];
+            const matchesAffordable = !this.filterAffordable || row.dataset.affordable === undefined || row.dataset.affordable === "true";
+            const matchesProficient = !this.filterProficient || row.dataset.proficient === undefined || row.dataset.proficient !== "false";
+            const matchesInStock = !this.filterInStock || row.dataset.inStock === undefined || row.dataset.inStock !== "false";
             row.style.display = (matchesSearch && matchesFav && matchesAffordable && matchesProficient && matchesInStock)
                 ? "flex"
                 : "none";
         });
 
-        // Hide empty rarity groups when all their item rows are filtered out
-        const groups = tabContent.querySelectorAll(".rarity-group");
-        groups.forEach(group => {
+        tabContent.querySelectorAll(".rarity-group").forEach(group => {
             const groupRows = group.querySelectorAll(".store-row");
             if (groupRows.length === 0) return;
             const hasVisible = Array.from(groupRows).some(r => r.style.display !== "none");
@@ -1519,10 +1130,9 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
-    _onClearSearch(event, target) {
+    _onClearSearch(_event, target) {
         this.searchQuery = "";
-        const container = target.closest(".search-container");
-        const input = container?.querySelector(".store-search");
+        const input = target.closest(".search-container")?.querySelector(".store-search");
         if (input) input.value = "";
         if (this.searchAllTabs && this.activeTab !== "sell" && this.activeTab !== "party-sell") {
             this.render();
@@ -1532,21 +1142,19 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         if (tabContent) this._applyRowFilters(tabContent);
     }
 
-    // --- Favorites & Quick Filter Actions ---
+    // --- Favorites & Quick Filters ---
 
-    async _onToggleFavorite(event, target) {
+    async _onToggleFavorite(_event, target) {
         const itemName = target.dataset.itemName;
         if (!itemName) return;
 
         const current = foundry.utils.deepClone(game.user.getFlag(MODULE_ID, "favorites") ?? {});
-        const isCurrentlyFavorited = !!current[itemName];
-        current[itemName] = !isCurrentlyFavorited;
+        const nextState = !current[itemName];
+        current[itemName] = nextState;
 
-        // Always persist via setFlag on the favorites object (avoids dot-path issues on item names containing ".")
         await game.user.setFlag(MODULE_ID, "favorites", current);
-
         this.favoritedItems = current;
-        target.classList.toggle("active", !isCurrentlyFavorited);
+        target.classList.toggle("active", nextState);
 
         if (this.showFavoritesOnly) {
             const tabContent = target.closest(".tab");
@@ -1554,35 +1162,19 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    _onToggleFavoriteFilter(event, target) {
-        this.showFavoritesOnly = !this.showFavoritesOnly;
-        target.classList.toggle("active", this.showFavoritesOnly);
+    _toggleQuickFilter(prop, target) {
+        this[prop] = !this[prop];
+        target.classList.toggle("active", this[prop]);
         const tabContent = target.closest(".tab");
         if (tabContent) this._applyRowFilters(tabContent);
     }
 
-    _onToggleAffordableFilter(event, target) {
-        this.filterAffordable = !this.filterAffordable;
-        target.classList.toggle("active", this.filterAffordable);
-        const tabContent = target.closest(".tab");
-        if (tabContent) this._applyRowFilters(tabContent);
-    }
+    _onToggleFavoriteFilter(_event, target)   { this._toggleQuickFilter("showFavoritesOnly", target); }
+    _onToggleAffordableFilter(_event, target) { this._toggleQuickFilter("filterAffordable", target); }
+    _onToggleProficientFilter(_event, target) { this._toggleQuickFilter("filterProficient", target); }
+    _onToggleInStockFilter(_event, target)    { this._toggleQuickFilter("filterInStock", target); }
 
-    _onToggleProficientFilter(event, target) {
-        this.filterProficient = !this.filterProficient;
-        target.classList.toggle("active", this.filterProficient);
-        const tabContent = target.closest(".tab");
-        if (tabContent) this._applyRowFilters(tabContent);
-    }
-
-    _onToggleInStockFilter(event, target) {
-        this.filterInStock = !this.filterInStock;
-        target.classList.toggle("active", this.filterInStock);
-        const tabContent = target.closest(".tab");
-        if (tabContent) this._applyRowFilters(tabContent);
-    }
-
-    _onToggleSearchAll(event, target) {
+    _onToggleSearchAll(_event, target) {
         this.searchAllTabs = !this.searchAllTabs;
         target.classList.toggle("active", this.searchAllTabs);
         if (this.searchQuery.trim().length > 0 && this.activeTab !== "sell" && this.activeTab !== "party-sell") {
@@ -1591,834 +1183,40 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    // --- Buy / Sell / Buyback / Transfer Actions ---
-
-    /**
-     * Reads the quantity input next to a buy/sell action button.
-     * @param {HTMLElement} target
-     * @param {number} [max=99]
-     * @returns {number}
-     */
-    _readRowQuantity(target, max = 99) {
-        const container = target.closest(".player-controls, .row-right, .store-row");
-        const qtyInput = container?.querySelector(".row-qty-input");
-        const parsed = parseInt(qtyInput?.value) || 1;
-        return Math.max(1, Math.min(max, parsed));
-    }
-
-    async _onBuyItem(event, target) {
-        const itemUuid = target.dataset.uuid;
-        const itemPrice = parseInt(target.dataset.price) || 0;
-        const itemName = target.dataset.name;
-        const buySource = target.dataset.source;
-        const userActor = game.user.character;
-        if (!userActor) return ui.notifications.error("You need an assigned character.");
-
-        const qty = this._readRowQuantity(target, 99);
-        const totalPrice = itemPrice * qty;
-
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const hasPartyActor = !!(partyActorId && game.actors.get(partyActorId));
-        const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled") && hasPartyActor;
-
-        if (stockEnabled) {
-            const stockQty = StockManager.getStock(itemUuid);
-            if (stockQty !== null && stockQty < qty) {
-                return ui.notifications.warn(
-                    stockQty < 1
-                        ? `${itemName} is out of stock.`
-                        : `Only ${stockQty} of ${itemName} available in stock.`
-                );
-            }
-        }
-
-        if (buySource === "party") {
-            if (!partyActorId) return ui.notifications.error("Group / Party sheet not configured.");
-            const partyActor = game.actors.get(partyActorId);
-            if (!partyActor) return ui.notifications.error("Group / Party actor not found.");
-            return this._handleSplitPurchase(itemUuid, itemName, totalPrice, userActor, partyActor, qty);
-        }
-
-        if (getCurrencyMode() !== "disabled") {
-            const userWealth = getActorWealth(userActor);
-            if (userWealth < totalPrice) return ui.notifications.warn("Insufficient funds.");
-        }
-
-        const itemFromPack = await fromUuid(itemUuid);
-        if (itemFromPack) {
-            const enc = getProjectedEncumbrance(userActor, itemFromPack, qty);
-            if (enc.wouldEncumber) {
-                ui.notifications.warn(
-                    `Carry weight warning: purchasing ${qty > 1 ? `${qty}× ` : ""}${itemName} (+${enc.addedWeight} lb) will exceed your carry capacity (${enc.currentWeight + enc.addedWeight}/${enc.maxWeight} lb).`
-                );
-            }
-        }
-
-        await this._executePurchase({
-            itemUuid, itemName, price: totalPrice, qty,
-            recipient: userActor,
-            payers: [{ actor: userActor, amount: totalPrice, name: userActor.name }]
-        });
-    }
-
-    async _onSellItem(event, target) {
-        if (target.disabled) return;
-
-        const itemName = target.dataset.name;
-        const itemUuid = target.dataset.uuid;
-        const itemId = target.dataset.itemId;
-        const sellPrice = parseInt(target.dataset.price) || 0;
-        const userActor = game.user.character;
-        if (!userActor) return ui.notifications.error("You need an assigned character to sell items.");
-
-        const blockedSaleItems = game.settings.get(MODULE_ID, "blockedSaleItems") || {};
-        if (blockedSaleItems[itemName]) return ui.notifications.warn("This item cannot be sold.");
-
-        const itemToDelete = userActor.items.get(itemId);
-        if (!itemToDelete) return ui.notifications.warn(`You do not have a "${itemName}" to sell.`);
-
-        const maxQty = Math.max(1, Number(itemToDelete.system?.quantity ?? 1));
-        const qty = this._readRowQuantity(target, maxQty);
-        const totalSell = sellPrice * qty;
-
-        const vendorGoldEnabled = game.settings.get(MODULE_ID, "vendorGoldEnabled") ?? false;
-        if (vendorGoldEnabled && getCurrencyMode() !== "disabled") {
-            const reserve = StockManager.getVendorReserve();
-            if (reserve < totalSell) {
-                return ui.notifications.warn(`The merchant only has ${formatPrice(reserve)} available and cannot afford this sale.`);
-            }
-        }
-
-        // Snapshot before deleting so buyback can faithfully restore it
-        const snapshotData = itemToDelete.toObject();
-
-        await removeUnits(itemToDelete, qty);
-
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const hasPartyActor = !!(partyActorId && game.actors.get(partyActorId));
-        const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled") && hasPartyActor;
-        if (stockEnabled && itemUuid) await StockManager.incrementStock(itemUuid, qty);
-
-        await addGold(userActor, totalSell);
-
-        if (vendorGoldEnabled) {
-            await queryAdjustVendorReserve(-totalSell);
-        }
-
-        // Push to session buyback buffer (max 10 entries)
-        this.sessionBuyback.unshift({
-            name: itemName,
-            img: itemToDelete.img,
-            price: sellPrice,
-            totalPrice: totalSell,
-            qty,
-            catalogUuid: itemUuid || null,
-            itemData: snapshotData
-        });
-        if (this.sessionBuyback.length > 10) this.sessionBuyback.length = 10;
-
-        Hooks.callAll(`${MODULE_ID}.sell`, {
-            actor: userActor,
-            itemName,
-            itemUuid,
-            qty,
-            totalPrice: totalSell,
-            source: "personal"
-        });
-
-        const borderColor = this._getBorderColor("sell");
-        const qtyPrefix = qty > 1 ? `${qty}× ` : "";
-        const body = `
-            <span style="color: #ffffff; font-size: 1.1em; font-weight: bold; font-family: var(--store-font-body, sans-serif);">
-                <strong>${userActor.name}</strong> sold ${qtyPrefix}<strong>${itemName}</strong>
-            </span>
-            <span style="color: #d4af37; font-size: 1.2em; font-weight: bold; margin-top: 10px;">
-                +${formatPrice(totalSell)}
-            </span>`;
-
-        const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;
-        const chatData = {
-            content: buildChatCard({ title: "Item Sold", borderColor, body }),
-            speaker: ChatMessageCls.getSpeaker({ actor: userActor })
-        };
-        const whisperTo = getChatWhisperRecipients();
-        if (whisperTo) chatData.whisper = whisperTo;
-        await ChatMessageCls.create(chatData);
-
-        if (game.audio) foundry.audio.AudioHelper.play({ src: "modules/dnd5e-store/assets/audio/coins.mp3", volume: 0.8, loop: false }, false);
-        this.render();
-    }
-
-    async _onSellPartyItem(event, target) {
-        if (target.disabled) return;
-
-        const itemName = target.dataset.name;
-        const itemUuid = target.dataset.uuid;
-        const itemId = target.dataset.itemId;
-        const sellPrice = parseInt(target.dataset.price) || 0;
-
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const partyActor = partyActorId ? game.actors.get(partyActorId) : null;
-        if (!partyActor) return ui.notifications.error("Group / Party sheet is not configured.");
-        if (!partyActor.isOwner) return ui.notifications.error("You no longer have permission to sell from the party inventory.");
-
-        const blockedSaleItems = game.settings.get(MODULE_ID, "blockedSaleItems") || {};
-        if (blockedSaleItems[itemName]) return ui.notifications.warn("This item cannot be sold.");
-        if (!itemId) return ui.notifications.warn(`Could not find "${itemName}" in the party inventory.`);
-
-        const partyItem = partyActor.items.get(itemId);
-        const maxQty = Math.max(1, Number(partyItem?.system?.quantity ?? 1));
-        const qty = this._readRowQuantity(target, maxQty);
-        const totalSell = sellPrice * qty;
-
-        const vendorGoldEnabled = game.settings.get(MODULE_ID, "vendorGoldEnabled") ?? false;
-        if (vendorGoldEnabled && getCurrencyMode() !== "disabled") {
-            const reserve = StockManager.getVendorReserve();
-            if (reserve < totalSell) {
-                return ui.notifications.warn(`The merchant only has ${formatPrice(reserve)} available and cannot afford this sale.`);
-            }
-        }
-
-        const result = await querySellFromParty(partyActorId, itemId, totalSell, qty);
-        if (!result.ok) {
-            if (result.reason === "item_not_found") return ui.notifications.warn(`The party no longer has a "${itemName}" to sell.`);
-            return ui.notifications.error("Failed to sell the item from the party inventory.");
-        }
-
-        const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled") && !!partyActor;
-        if (stockEnabled && itemUuid) await StockManager.incrementStock(itemUuid, qty);
-
-        if (vendorGoldEnabled) {
-            await queryAdjustVendorReserve(-totalSell);
-        }
-
-        Hooks.callAll(`${MODULE_ID}.sell`, {
-            actor: partyActor,
-            itemName,
-            itemUuid,
-            qty,
-            totalPrice: totalSell,
-            source: "party"
-        });
-
-        const borderColor = this._getBorderColor("sell");
-        const sellerName = game.user.character?.name ?? game.user.name;
-        const qtyPrefix = qty > 1 ? `${qty}× ` : "";
-        const body = `
-            <span style="color: #ffffff; font-size: 1.1em; font-weight: bold; font-family: var(--store-font-body, sans-serif);">
-                <strong>${sellerName}</strong> sold ${qtyPrefix}<strong>${itemName}</strong> from the party inventory
-            </span>
-            <span style="color: #d4af37; font-size: 1.2em; font-weight: bold; margin-top: 10px;">
-                +${formatPrice(totalSell)}
-            </span>`;
-
-        const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;
-        const chatData = {
-            content: buildChatCard({ title: "Item Sold", borderColor, body }),
-            speaker: ChatMessageCls.getSpeaker({ actor: game.user.character ?? partyActor })
-        };
-        const whisperTo = getChatWhisperRecipients();
-        if (whisperTo) chatData.whisper = whisperTo;
-        await ChatMessageCls.create(chatData);
-
-        if (game.audio) foundry.audio.AudioHelper.play({ src: "modules/dnd5e-store/assets/audio/coins.mp3", volume: 0.8, loop: false }, false);
-        this.render();
-    }
-
-    /**
-     * Repurchases a recently sold personal item from `this.sessionBuyback` at its exact sold price.
-     */
-    async _onBuybackItem(event, target) {
-        const idx = parseInt(target.dataset.index);
-        if (isNaN(idx) || !this.sessionBuyback[idx]) return;
-
-        const userActor = game.user.character;
-        if (!userActor) return ui.notifications.error("You need an assigned character.");
-
-        const entry = this.sessionBuyback[idx];
-        const totalCost = entry.totalPrice ?? (entry.price * entry.qty);
-
-        if (getCurrencyMode() !== "disabled") {
-            const userWealth = getActorWealth(userActor);
-            if (userWealth < totalCost) return ui.notifications.warn("Insufficient funds to buy back this item.");
-        }
-
-        await deductGold(userActor, totalCost);
-
-        // Normalize snapshot quantity to 1 so addOrStackItem adds exactly `entry.qty` units
-        const restoredTemplate = foundry.utils.deepClone(entry.itemData);
-        delete restoredTemplate._id;
-        restoredTemplate.system = { ...(restoredTemplate.system || {}), quantity: 1 };
-
-        const stack = game.settings.get(MODULE_ID, "stackPurchases") ?? true;
-        await addOrStackItem(userActor, restoredTemplate, entry.qty, { stack });
-
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const hasPartyActor = !!(partyActorId && game.actors.get(partyActorId));
-        const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled") && hasPartyActor;
-        if (stockEnabled && entry.catalogUuid) {
-            await StockManager.decrementStock(entry.catalogUuid, entry.qty);
-        }
-
-        if (game.settings.get(MODULE_ID, "vendorGoldEnabled")) {
-            await queryAdjustVendorReserve(totalCost);
-        }
-
-        this.sessionBuyback.splice(idx, 1);
-
-        const borderColor = this._getBorderColor("buy");
-        const qtyPrefix = entry.qty > 1 ? `${entry.qty}× ` : "";
-        const body = `
-            <span style="color: #ffffff; font-size: 1.1em; font-weight: bold; font-family: var(--store-font-body, sans-serif);">
-                <strong>${userActor.name}</strong> bought back ${qtyPrefix}<strong>${entry.name}</strong>
-            </span>
-            <span style="color: #d4af37; font-size: 1.2em; font-weight: bold; margin-top: 10px;">
-                -${formatPrice(totalCost)}
-            </span>`;
-
-        const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;
-        const chatData = {
-            content: buildChatCard({ title: "Item Buyback", borderColor, body }),
-            speaker: ChatMessageCls.getSpeaker({ actor: userActor })
-        };
-        const whisperTo = getChatWhisperRecipients();
-        if (whisperTo) chatData.whisper = whisperTo;
-        await ChatMessageCls.create(chatData);
-
-        if (game.audio) foundry.audio.AudioHelper.play({ src: "modules/dnd5e-store/assets/audio/coins.mp3", volume: 0.8, loop: false }, false);
-        this.render();
-    }
-
-    // ---------------------------------------------------------------
-    // Negotiation
-    // ---------------------------------------------------------------
-
-    async _onNegotiateItem(event, target) {
-        if (!game.settings.get(MODULE_ID, "negotiationsEnabled")) return;
-        if (game.user.isGM) return;
-
-        const itemUuid   = target.dataset.uuid  ?? "";
-        const itemId     = target.dataset.itemId ?? null;
-        const itemName   = target.dataset.name  ?? "";
-        const itemImg    = target.dataset.img   ?? "icons/svg/item-bag.svg";
-        const basePrice  = parseInt(target.dataset.price ?? "0") || 0;
-        const type       = target.dataset.type  ?? "buy";
-        const itemSource = target.dataset.source ?? "personal";
-
-        const userActor = game.user.character;
-        if (!userActor) return ui.notifications.error("You need an assigned character.");
-
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const partyActor   = partyActorId ? game.actors.get(partyActorId) : null;
-        if (!partyActor) return ui.notifications.error("Group / Party Actor is not configured.");
-
-        if (itemSource === "party" && !partyActor.isOwner) {
-            return ui.notifications.error("You no longer have permission to sell from the party inventory.");
-        }
-
-        const existing = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
-        if (existing?.active && existing.playerId !== game.user.id) {
-            return ui.notifications.warn("Another negotiation is already in progress.");
-        }
-
-        const currencyMode = getCurrencyMode();
-        const currency     = getSystemCurrency();
-        const isBuy        = type !== "sell";
-        const minUnit      = currencyMode === "single"
-            ? (CURRENCY_TO_CP[getSingleCurrency()] ?? CURRENCY_TO_CP.gp)
-            : 100;
-        const defaultOfferCp = basePrice > 0
-            ? Math.max(1, normalizePriceCp(isBuy ? basePrice * 0.8 : basePrice * 1.2, { rounding: isBuy ? "floor" : "ceil" }))
-            : minUnit;
-        const defaultOfferStr = formatInputPrice(defaultOfferCp);
-        const placeholderStr  = currencyMode === "single"
-            ? `e.g. 15`
-            : `e.g. 15 gp, 5 sp`;
-        const listedText = basePrice > 0
-            ? `Listed: <i class="fas fa-coins"></i> ${formatPrice(basePrice)}`
-            : `Listed: <em>no fixed price</em>`;
-
-        const content = `
-            <div class="negotiate-offer-content">
-                <div class="negotiate-offer-header">
-                    <span class="negotiate-offer-action ${isBuy ? "is-buy" : "is-sell"}">${isBuy ? "Buying" : "Selling"}</span>
-                    <div class="negotiate-offer-item">
-                        <img src="${itemImg}" class="negotiate-offer-icon" data-uuid="${itemUuid}"
-                             title="Click to view item" width="40" height="40">
-                        <span class="negotiate-offer-name">${itemName}</span>
-                    </div>
-                    <span class="negotiate-offer-listed">${listedText}</span>
-                </div>
-                <div class="negotiate-offer-input-group">
-                    <label>Your Offer (${currency})</label>
-                    <div class="negotiate-offer-input-wrapper">
-                        <i class="fas fa-coins"></i>
-                        <input type="text" name="playerOffer" value="${defaultOfferStr}" placeholder="${placeholderStr}">
-                    </div>
-                </div>
-            </div>
-        `;
-
-        const result = await new Promise((resolve) => {
-            const negotiateDialog = new DialogV2({
-                window:   { title: "Negotiate Price", icon: "fas fa-handshake", resizable: false },
-                content,
-                classes:  ["dnd5e-store-dialog", "negotiate-offer-dialog"],
-                position: { width: 360 },
-                modal:    false,
-                buttons: [
-                    {
-                        action:   "confirm",
-                        label:    "Send Offer",
-                        icon:     "fas fa-paper-plane",
-                        callback: (ev, button) => resolve({ confirmed: true, value: button.form.elements["playerOffer"]?.value })
-                    },
-                    {
-                        action:   "cancel",
-                        label:    "Cancel",
-                        icon:     "fas fa-times",
-                        callback: () => resolve({ confirmed: false })
-                    }
-                ],
-                close: () => resolve({ confirmed: false })
-            });
-
-            Hooks.once("renderDialogV2", (app, element) => {
-                if (app !== negotiateDialog) return;
-                const icon = element.querySelector(".negotiate-offer-icon");
-                icon?.addEventListener("click", async (e) => {
-                    const uuid = e.currentTarget.dataset.uuid;
-                    if (!uuid) return;
-                    const doc = await fromUuid(uuid);
-                    if (doc?.sheet) doc.sheet.render(true);
-                });
-            });
-
-            negotiateDialog.render(true);
-        });
-
-        if (!result?.confirmed) return;
-        const playerOffer = parsePriceInput(result.value ?? "");
-        if (playerOffer === null || playerOffer <= 0) {
-            return ui.notifications.warn("Invalid offer amount (e.g. 15 gp or 5 sp).");
-        }
-
-        const queryResult = await queryStartNegotiation({
-            playerId:    game.user.id,
-            playerName:  game.user.name,
-            itemUuid,
-            itemId:      itemId ?? null,
-            itemName,
-            basePrice,
-            type,
-            itemSource,
-            playerOffer
-        });
-
-        if (!queryResult.ok) {
-            switch (queryResult.reason) {
-                case "disabled":           return ui.notifications.warn("Negotiations are disabled by the GM.");
-                case "no_party_actor":     return ui.notifications.error("Group / Party Actor not found on the GM's side.");
-                case "negotiation_locked": return ui.notifications.warn("Another negotiation is already in progress.");
-                default:                   return ui.notifications.error("Could not start negotiation. Try again.");
-            }
-        }
-
-        new PlayerNegotiationApp({ itemUuid, itemName, basePrice, type }).render(true);
-
-        const borderColor = this._getBorderColor("buy");
-        const body = `
-            <p><strong>${game.user.name}</strong> is negotiating for
-            <strong>${itemName}</strong>.</p>
-            <p style="color:var(--color-text-secondary);font-size:0.9em;">
-                Listed: ${formatPrice(basePrice)} &mdash; Offer: ${formatPrice(playerOffer)}
-            </p>`;
-        const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;
-        const chatData = {
-            content: buildChatCard({ title: "Negotiation Started", borderColor, body }),
-            speaker: ChatMessageCls.getSpeaker({ actor: userActor })
-        };
-        const whisperTo = getChatWhisperRecipients();
-        if (whisperTo) chatData.whisper = whisperTo;
-        ChatMessageCls.create(chatData);
-    }
-
-    async _onCancelNegotiation(event, target) {
-        if (!game.user.isGM) return;
-
-        const confirmed = await showStoreDialog({
-            title:       "Cancel Negotiation",
-            icon:        "fas fa-times-circle",
-            headerText:  "Force Cancel",
-            headerColor: "#D32F2F",
-            message:     "Force-cancel the active negotiation? The player's window will close."
-        });
-        if (!confirmed) return;
-
-        await queryCancelNegotiation();
-
-        const borderColor = this._getBorderColor(null);
-        const body = "<p>The GM cancelled the active negotiation.</p>";
-        const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;
-        const chatData = {
-            content: buildChatCard({ title: "Negotiation Cancelled", borderColor, body }),
-            speaker: ChatMessageCls.getSpeaker()
-        };
-        const whisperTo = getChatWhisperRecipients();
-        if (whisperTo) chatData.whisper = whisperTo;
-        ChatMessageCls.create(chatData);
-    }
-
-    async _onTransferFunds(event, target) {
-        const userActor = game.user.character;
-        if (!userActor) return ui.notifications.error("You need an assigned character.");
-
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const partyActor = game.actors.get(partyActorId);
-        if (!partyActor) return ui.notifications.error("Group / Party actor not configured.");
-
-        const currencyMode = getCurrencyMode();
-        const currency = getSystemCurrency();
-        const userWealth = getActorWealth(userActor);
-        const partyWealth = getActorWealth(partyActor);
-        const placeholderStr = currencyMode === "single" ? "0" : "e.g. 15 gp, 5 sp";
-
-        const content = `
-            <div class="store-dialog-content">
-                <h3 class="store-dialog-header" style="color: var(--dhs-purple);">Transfer Funds</h3>
-            </div>
-            <div class="transfer-wealth-display">
-                <div class="transfer-wealth-item">
-                    <div class="transfer-wealth-label"><i class="fas fa-coins"></i> My Wealth</div>
-                    <div class="transfer-wealth-value">${formatPrice(userWealth)}</div>
-                </div>
-                <div class="transfer-wealth-item">
-                    <div class="transfer-wealth-label"><i class="fas fa-users"></i> Party Resources</div>
-                    <div class="transfer-wealth-value">${formatPrice(partyWealth)}</div>
-                </div>
-            </div>
-            <div class="transfer-direction-container">
-                <button type="button" class="direction-btn deposit-btn selected" data-direction="deposit">
-                    <i class="fas fa-arrow-right"></i> Deposit to Party
-                </button>
-                <button type="button" class="direction-btn withdraw-btn" data-direction="withdraw">
-                    <i class="fas fa-arrow-left"></i> Withdraw from Party
-                </button>
-            </div>
-            <input type="hidden" name="direction" value="deposit">
-            <div class="store-dialog-input-group">
-                <label>Amount (${currency}):</label>
-                <input type="text" name="amount" placeholder="${placeholderStr}">
-            </div>
-        `;
-
-        const storeApp = this;
-
-        const dialog = new DialogV2({
-            window: { title: "Transfer Funds", icon: "fas fa-exchange-alt", resizable: false },
-            content,
-            classes: ["dnd5e-store-dialog"],
-            modal: true,
-            buttons: [
-                {
-                    action: "confirm",
-                    label: "Transfer",
-                    icon: "fas fa-check",
-                    callback: async (event, button, dialog) => {
-                        const direction = button.form.elements.direction.value;
-                        const amount = parsePriceInput(button.form.elements.amount.value);
-                        if (amount === null || amount <= 0) {
-                            return ui.notifications.warn("Invalid amount (e.g. 15 gp or 5 sp).");
-                        }
-
-                        if (direction === "deposit") {
-                            if (currencyMode !== "disabled" && amount > userWealth) {
-                                return ui.notifications.warn("Insufficient funds.");
-                            }
-                            await deductGold(userActor, amount);
-                            const depositResult = await queryDepositToParty(partyActor.id, amount);
-                            if (!depositResult.ok) {
-                                await addGold(userActor, amount);
-                                return ui.notifications.error("Failed to deposit funds. Your funds have been refunded.");
-                            }
-                            storeApp._createTransferChatMessage(userActor, partyActor, amount, "deposit");
-                        } else {
-                            const withdrawResult = await queryWithdrawFromParty(partyActor.id, amount);
-                            if (!withdrawResult.ok) {
-                                if (withdrawResult.reason === "insufficient_funds") return ui.notifications.warn("Insufficient party funds.");
-                                return ui.notifications.error("Failed to withdraw funds. Please try again.");
-                            }
-                            await addGold(userActor, amount);
-                            storeApp._createTransferChatMessage(userActor, partyActor, amount, "withdraw");
-                        }
-                        storeApp.render();
-                    }
-                },
-                { action: "cancel", label: "Cancel", icon: "fas fa-times" }
-            ]
-        });
-
-        Hooks.once("renderDialogV2", (app, element) => {
-            if (app !== dialog) return;
-            const container = element.querySelector(".transfer-direction-container");
-            if (!container) return;
-            const buttons = container.querySelectorAll(".direction-btn");
-            const hiddenInput = element.querySelector('input[name="direction"]');
-            buttons.forEach(btn => {
-                btn.addEventListener("click", (e) => {
-                    e.preventDefault(); e.stopPropagation();
-                    buttons.forEach(b => b.classList.remove("selected"));
-                    btn.classList.add("selected");
-                    if (hiddenInput) hiddenInput.value = btn.dataset.direction;
-                });
-            });
-        });
-
-        dialog.render(true);
-    }
-
-    async _createTransferChatMessage(userActor, partyActor, amount, type) {
-        const title = type === "deposit" ? "Funds Deposited" : "Funds Withdrawn";
-        const message = type === "deposit"
-            ? `<strong>${userActor.name}</strong> deposited funds to <strong>${partyActor.name}</strong>.`
-            : `<strong>${userActor.name}</strong> withdrew funds from <strong>${partyActor.name}</strong>.`;
-        const borderColor = this._getBorderColor("transfer");
-
-        const body = `
-            <span style="color: #ffffff; font-size: 1.1em; font-family: var(--store-font-body, sans-serif);">
-                ${message}
-            </span>
-            <span style="color: #d4af37; font-size: 1.3em; font-weight: bold; margin-top: 10px;">
-                ${formatPrice(amount)}
-            </span>`;
-
-        const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;
-        const chatData = {
-            content: buildChatCard({ title, borderColor, body }),
-            speaker: ChatMessageCls.getSpeaker({ actor: userActor })
-        };
-        const whisperTo = getChatWhisperRecipients();
-        if (whisperTo) chatData.whisper = whisperTo;
-        await ChatMessageCls.create(chatData);
-
-        if (game.audio) foundry.audio.AudioHelper.play({ src: "modules/dnd5e-store/assets/audio/coins.mp3", volume: 0.8, loop: false }, false);
-    }
-
-    async _handleSplitPurchase(itemUuid, itemName, price, userActor, partyActor, qty = 1) {
-        const currencyMode = getCurrencyMode();
-        const isDisabled = currencyMode === "disabled";
-        const isSingle = currencyMode === "single";
-        const unit = isSingle ? (CURRENCY_TO_CP[getSingleCurrency()] ?? CURRENCY_TO_CP.gp) : 100;
-        const step = isSingle ? "1" : "0.01";
-        const unitLabel = getSystemCurrency();
-
-        const userGold = getActorWealth(userActor);
-        const partyGold = getActorWealth(partyActor);
-
-        let defaultPartyPayCp = isDisabled ? price : Math.min(partyGold, price);
-        let defaultUserPayCp = price - defaultPartyPayCp;
-        if (!isDisabled && defaultUserPayCp > userGold) {
-            return ui.notifications.warn("Combined funds are insufficient.");
-        }
-
-        const toDisplayVal = (cp) => {
-            const v = cp / unit;
-            return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(2)));
-        };
-
-        const maxUserAttr = isDisabled ? "" : ` max="${toDisplayVal(userGold)}"`;
-        const maxPartyAttr = isDisabled ? "" : ` max="${toDisplayVal(partyGold)}"`;
-        const displayTitle = qty > 1 ? `${qty}× ${itemName}` : itemName;
-
-        const content = `
-            <div class="split-payment-content">
-                <div class="split-payment-header">
-                    <span class="split-payment-action">Buying</span>
-                    <span class="split-payment-item">${displayTitle}</span>
-                    <span class="split-payment-cost">Cost: <i class="fas fa-coins"></i> ${formatPrice(price)}</span>
-                </div>
-                <div class="split-payment-separator"></div>
-                <div class="split-payment-source-group">
-                    <div class="split-payment-row">
-                        <div class="split-payment-label-group">
-                            <span class="split-payment-label">${userActor.name}</span>
-                            <span class="split-payment-wealth">(${formatPrice(userGold)})</span>
-                        </div>
-                        <div class="split-payment-input-wrapper">
-                            <i class="fas fa-coins"></i>
-                            <input type="number" id="user-share" name="user-share" value="${toDisplayVal(defaultUserPayCp)}" min="0" step="${step}"${maxUserAttr} title="${unitLabel}">
-                        </div>
-                    </div>
-                </div>
-                <div class="split-payment-source-group party">
-                    <div class="split-payment-row">
-                        <div class="split-payment-label-group">
-                            <span class="split-payment-label">Party</span>
-                            <span class="split-payment-wealth">(${formatPrice(partyGold)})</span>
-                        </div>
-                        <div class="split-payment-input-wrapper">
-                            <i class="fas fa-coins"></i>
-                            <input type="number" id="party-share" name="party-share" value="${toDisplayVal(defaultPartyPayCp)}" min="0" step="${step}"${maxPartyAttr} title="${unitLabel}">
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        const dialog = new DialogV2({
-            window: { title: "Split Payment", icon: "fas fa-coins", resizable: false },
-            content,
-            classes: ["dnd5e-store-dialog", "split-payment-dialog"],
-            modal: true,
-            buttons: [
-                {
-                    action: "confirm", label: "Purchase", icon: "fas fa-check",
-                    callback: async (event, button, dialog) => {
-                        const userRaw = parseFloat(button.form.elements["user-share"].value) || 0;
-                        const partyRaw = parseFloat(button.form.elements["party-share"].value) || 0;
-                        const userPayCp = Math.round(userRaw * unit);
-                        const partyPayCp = Math.round(partyRaw * unit);
-
-                        if (userPayCp + partyPayCp !== price) {
-                            ui.notifications.error(`Invalid payment amount. Total is ${formatPrice(userPayCp + partyPayCp)}, but price is ${formatPrice(price)}. Purchase cancelled.`);
-                            return;
-                        }
-                        if (!isDisabled && (userPayCp > userGold || partyPayCp > partyGold)) {
-                            ui.notifications.error("Cannot pay more than available funds. Purchase cancelled.");
-                            return;
-                        }
-                        await this._executePurchase({
-                            itemUuid, itemName, price, qty,
-                            recipient: userActor,
-                            payers: [
-                                { actor: userActor, amount: userPayCp, name: userActor.name },
-                                { actor: partyActor, amount: partyPayCp, name: "Party Funds" }
-                            ]
-                        });
-                    }
-                },
-                { action: "cancel", label: "Cancel", icon: "fas fa-times" }
-            ]
-        });
-
-        dialog.addEventListener("render", () => {
-            const userIn = dialog.element.querySelector("#user-share");
-            const partyIn = dialog.element.querySelector("#party-share");
-            userIn.addEventListener("input", () => {
-                let valCp = Math.max(0, Math.round((parseFloat(userIn.value) || 0) * unit));
-                const maxUser = isDisabled ? price : Math.min(userGold, price);
-                if (valCp > maxUser) {
-                    valCp = maxUser;
-                    userIn.value = toDisplayVal(valCp);
-                }
-                partyIn.value = toDisplayVal(Math.max(0, price - valCp));
-            });
-            partyIn.addEventListener("input", () => {
-                let valCp = Math.max(0, Math.round((parseFloat(partyIn.value) || 0) * unit));
-                const maxParty = isDisabled ? price : Math.min(partyGold, price);
-                if (valCp > maxParty) {
-                    valCp = maxParty;
-                    partyIn.value = toDisplayVal(valCp);
-                }
-                userIn.value = toDisplayVal(Math.max(0, price - valCp));
-            });
-        }, { once: true });
-        dialog.render(true);
-    }
-
-    async _executePurchase({ itemUuid, itemName, price, qty = 1, recipient, payers }) {
-        const itemFromPack = await fromUuid(itemUuid);
-        if (!itemFromPack) return ui.notifications.error("Item data not found.");
-
-        const hookPayload = { itemUuid, itemName, price, qty, recipient, payers };
-        if (Hooks.call(`${MODULE_ID}.prePurchase`, hookPayload) === false) return;
-
-        const partyId = game.settings.get(MODULE_ID, "partyActorId");
-        for (const payer of payers) {
-            if (payer.amount <= 0) continue;
-            if (payer.actor.id === partyId) {
-                const result = await queryWithdrawFromParty(payer.actor.id, payer.amount);
-                if (!result.ok) {
-                    return ui.notifications.error("Failed to deduct party funds. Purchase cancelled.");
-                }
-            } else {
-                await deductGold(payer.actor, payer.amount);
-            }
-        }
-
-        const stack = game.settings.get(MODULE_ID, "stackPurchases") ?? true;
-        await addOrStackItem(recipient, itemFromPack, qty, { stack });
-
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const hasPartyActor = !!(partyActorId && game.actors.get(partyActorId));
-        const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled") && hasPartyActor;
-        if (stockEnabled) {
-            const success = await StockManager.decrementStock(itemUuid, qty);
-            if (!success) ui.notifications.warn("Stock depleted during purchase. Item added but stock was not updated.");
-        }
-
-        if (game.settings.get(MODULE_ID, "vendorGoldEnabled") && price > 0) {
-            await queryAdjustVendorReserve(price);
-        }
-
-        Hooks.callAll(`${MODULE_ID}.purchase`, hookPayload);
-
-        const payerText = payers
-            .filter(p => p.amount > 0)
-            .map(p => `<strong>${p.name}</strong> (${formatPrice(p.amount)})`)
-            .join(" & ");
-        const itemLink = itemFromPack.link;
-        const qtyPrefix = qty > 1 ? `${qty}× ` : "";
-        const usedPartyFunds = payers.some(p => p.name === "Party Funds");
-        const borderColor = this._getBorderColor(usedPartyFunds ? "party" : "buy");
-
-        const body = `
-            <span style="color: #ffffff !important; font-size: 1.1em; font-weight: bold; font-family: var(--store-font-body, sans-serif); line-height: 1.4;">
-                <strong>${recipient.name}</strong> purchased ${qtyPrefix}${itemLink}
-            </span>
-            <span style="color: #bbb; font-size: 0.9em; margin-top: 5px;">
-                Paid by: ${payerText || `<strong>${recipient.name}</strong>`}
-            </span>
-            <span style="color: #d4af37; font-size: 1.2em; font-weight: bold; margin-top: 5px;">
-                -${formatPrice(price)}
-            </span>`;
-
-        const ChatMessageCls = foundry?.documents?.ChatMessage ?? ChatMessage;
-        const chatData = {
-            content: buildChatCard({ title: "Store Purchase", borderColor, body }),
-            speaker: ChatMessageCls.getSpeaker({ actor: recipient })
-        };
-        if (!usedPartyFunds) {
-            const whisperTo = getChatWhisperRecipients();
-            if (whisperTo) chatData.whisper = whisperTo;
-        }
-        ChatMessageCls.create(chatData);
-
-        if (game.audio) {
-            const epicItems = game.settings.get(MODULE_ID, "epicItems") || {};
-            const soundSrc = epicItems[itemName]
-                ? "modules/dnd5e-store/assets/audio/epic.mp3"
-                : "modules/dnd5e-store/assets/audio/coins.mp3";
-            foundry.audio.AudioHelper.play({ src: soundSrc, volume: 0.8, loop: false }, false);
-        }
-        this.render();
-    }
-
-    // --- GM Actions ---
-
-    async _onOpenConfig(event, target) { new StoreConfig().render(true); }
-    async _onOpenRandomizer(event, target) { new StoreRandomizer().render(true); }
-    async _onShowToAll(event, target) { globalThis.Store.Show(); }
-
-    async _onShowToPlayer(event, target) {
+    // --- Delegated Transactions & Negotiations ---
+
+    _executePurchase(params)                { return executePurchase(this, params); }
+    _onBuyItem(event, target)               { return handleBuyItem(this, event, target); }
+    _onSellItem(event, target)              { return handleSellItem(this, event, target); }
+    _onSellPartyItem(event, target)         { return handleSellPartyItem(this, event, target); }
+    _onBuybackItem(event, target)           { return handleBuybackItem(this, event, target); }
+    _onTransferFunds(event, target)         { return handleTransferFunds(this, event, target); }
+    _onNegotiateItem(event, target)         { return handleNegotiateItem(this, event, target); }
+    _onCancelNegotiation(event, target)     { return handleCancelNegotiation(this, event, target); }
+
+    // --- Delegated Profiles & GM Windows ---
+
+    applyProfileByName(profileName)         { return applyProfileByName(profileName); }
+    _onSavePreset()                         { return openSavePresetDialog(this); }
+    _onLoadPreset()                         { return openLoadPresetDialog(this); }
+    _onDeletePreset()                       { return openDeletePresetDialog(this); }
+    _onOpenConfig()                         { new StoreConfig().render(true); }
+    _onOpenRandomizer()                     { new StoreRandomizer().render(true); }
+    _onShowToAll()                          { globalThis.Store.Show(); }
+
+    async _onShowToPlayer() {
         const players = game.users.filter(u => !u.isGM && u.active);
         if (players.length === 0) return ui.notifications.warn("No active players.");
-        const options = players.map(p => `<option value="${p.name}">${p.name}</option>`).join("");
+        const options = players
+            .map(p => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`)
+            .join("");
         const selectHtml = `<div class="store-dialog-input-group"><label>Select Player:</label><select name="targetPlayer" style="width:100%">${options}</select></div>`;
 
         const result = await showStoreDialog({
-            title: "Show Store to Player", icon: "fas fa-share",
-            headerText: "Share Store", headerColor: "#D4AF37",
+            title: "Show Store to Player",
+            icon: "fas fa-share",
+            headerText: "Share Store",
+            headerColor: "#D4AF37",
             message: "Select which player should receive the store window.",
             customContent: selectHtml,
             buttons: { confirm: "Show", confirmIcon: "fas fa-share" }
@@ -2428,234 +1226,7 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    async _onSavePreset(event, target) {
-        const profiles = foundry.utils.deepClone(game.settings.get(MODULE_ID, "storeProfiles")) || {};
-        const currentProfile = game.settings.get(MODULE_ID, "currentProfile") || "Default";
-        const existingNames = Object.keys(profiles).filter(n => n !== "Default");
-        const defaultSelection = (currentProfile !== "Default" && existingNames.includes(currentProfile)) ? currentProfile : "__new__";
-
-        let selectOptions = `<option value="__new__" ${defaultSelection === "__new__" ? "selected" : ""}>Add a New Profile</option>`;
-        for (const name of existingNames) selectOptions += `<option value="${name}" ${defaultSelection === name ? "selected" : ""}>${name}</option>`;
-
-        const isNewDefault = defaultSelection === "__new__";
-        const contentHtml = `
-            <div class="store-dialog-content">
-                <h3 class="store-dialog-header" style="color: #D4AF37;">Save Profile</h3>
-                <p class="store-dialog-description">This will save all current store settings (prices, sales, hidden items, configuration).</p>
-            </div>
-            <div class="store-dialog-input-group save-profile-select-row">
-                <label>Profile:</label>
-                <select name="profileSelect" class="save-profile-select">${selectOptions}</select>
-            </div>
-            <div class="store-dialog-input-group">
-                <label class="save-profile-name-label">${isNewDefault ? "Choose the New Profile Name:" : "Update the Name of the Current Profile:"}</label>
-                <input type="text" name="profileName" class="save-profile-name-input" maxlength="22" value="${isNewDefault ? "" : defaultSelection}" placeholder="Enter profile name">
-            </div>
-            <div class="save-profile-overwrite-warning" style="display: ${isNewDefault ? "none" : "flex"};">
-                <i class="fas fa-exclamation-triangle"></i>
-                <span>The selected profile will be overwritten with the current store settings.</span>
-            </div>`;
-
-        const result = await new Promise((resolve) => {
-            const dialog = new DialogV2({
-                window: { title: "Save Store Profile", icon: "fas fa-save" },
-                content: contentHtml, classes: ["dnd5e-store-dialog"], modal: true,
-                buttons: [
-                    {
-                        action: "confirm", label: isNewDefault ? "Create New" : "Overwrite Profile", icon: "fas fa-save",
-                        callback: (event, button, dialog) => {
-                            const res = { confirmed: true, formData: {} };
-                            const formData = new FormData(button.form);
-                            for (const [key, value] of formData.entries()) res.formData[key] = value;
-                            resolve(res);
-                        }
-                    },
-                    { action: "cancel", label: "Cancel", icon: "fas fa-times", callback: () => resolve({ confirmed: false }) }
-                ],
-                close: () => resolve({ confirmed: false })
-            });
-
-            Hooks.once("renderDialogV2", (app, element) => {
-                if (app !== dialog) return;
-                const select = element.querySelector(".save-profile-select");
-                const nameInput = element.querySelector(".save-profile-name-input");
-                const nameLabel = element.querySelector(".save-profile-name-label");
-                const warning = element.querySelector(".save-profile-overwrite-warning");
-                const confirmBtn = element.querySelector('button[data-action="confirm"]');
-
-                select.addEventListener("change", () => {
-                    const isNew = select.value === "__new__";
-                    nameLabel.textContent = isNew ? "Choose the New Profile Name:" : "Update the Name of the Current Profile:";
-                    warning.style.display = isNew ? "none" : "flex";
-                    if (confirmBtn) {
-                        const labelEl = confirmBtn.querySelector("label") || confirmBtn;
-                        labelEl.textContent = isNew ? "Create New" : "Overwrite Profile";
-                    }
-                    if (isNew) { nameInput.value = ""; nameInput.placeholder = "Enter profile name"; }
-                    else { nameInput.value = select.value; nameInput.placeholder = "Rename or keep current name"; }
-                });
-            });
-
-            dialog.render(true);
-        });
-
-        if (!result.confirmed) return;
-
-        const selectedProfile = result.formData?.profileSelect;
-        const inputName = result.formData?.profileName?.trim();
-        const isNew = selectedProfile === "__new__";
-
-        let name;
-        if (isNew) {
-            name = inputName;
-            if (!name) return ui.notifications.error("Please enter a name for the new profile.");
-        } else {
-            name = inputName || selectedProfile;
-            if (name !== selectedProfile && profiles[selectedProfile]) delete profiles[selectedProfile];
-        }
-        if (name === "Default") return ui.notifications.error("You cannot overwrite the factory 'Default' profile. Please choose another name.");
-
-        const settingsKeys = [
-            "storeName", "priceModifier", "allowedRarities", "hiddenCategories",
-            "customCompendiums", "priceOverrides", "saleDiscount", "saleItems",
-            "hiddenItems", "blockedSaleItems", "blockedPurchaseItems", "lockedItems",
-            "epicItems", "epicIcon", "epicColor", "epicLabel", "epicEffect",
-            "partyActorId", "customTabName", "customTabCompendiums", "customTabRarityGroup",
-            "useDefaultCompendiums", "sellRatio", "stockEnabled", "showStockQuantity", "randomizerSettings",
-            "currencyMode", "singleCurrency", "includeElectrum", "useRarityFallbackPrices",
-            "stackPurchases",
-            "vendorName", "vendorDescription", "vendorImage", "vendorActorId",
-            "vendorGoldEnabled", "vendorGoldReserve",
-            "vendorRelationships", "vendorRelationLevels",
-            "vendorCharismaEnabled", "vendorCharismaModifier", "vendorCharismaSource"
-        ];
-        const currentSettings = {};
-        for (const key of settingsKeys) currentSettings[key] = game.settings.get(MODULE_ID, key);
-
-        profiles[name] = currentSettings;
-        await game.settings.set(MODULE_ID, "storeProfiles", profiles);
-        await game.settings.set(MODULE_ID, "currentProfile", name);
-        this.render();
-    }
-
-    async _onLoadPreset(event, target) {
-        const selectEl = this.element.querySelector(".preset-select");
-        if (!selectEl) return;
-        const profileName = selectEl.value;
-
-        const confirm = await showStoreDialog({
-            title: "Load Profile", icon: "fas fa-folder-open",
-            headerText: "Load Profile", headerColor: "#D4AF37",
-            message: `Are you sure you want to load the profile <b>"${profileName}"</b>?`,
-            description: "This will overwrite current store settings."
-        });
-        if (!confirm) return;
-
-        await this.applyProfileByName(profileName);
-        this.render();
-    }
-
-    async applyProfileByName(profileName) {
-        const factoryDefault = {
-            storeName: "D&D 5e: Store", priceModifier: 100,
-            allowedRarities: {}, hiddenCategories: {}, customCompendiums: [],
-            priceOverrides: {}, saleDiscount: 10, saleItems: {},
-            hiddenItems: {}, blockedSaleItems: {}, blockedPurchaseItems: {},
-            lockedItems: {}, epicItems: {}, epicIcon: "fa-star",
-            epicColor: "#9b59b6", epicLabel: "Epic", epicEffect: "shine",
-            partyActorId: "", customTabName: "General",
-            customTabCompendiums: ["dnd5e-store.general-items"],
-            customTabRarityGroup: true, useDefaultCompendiums: true,
-            sellRatio: 0.5, stockEnabled: false, showStockQuantity: true,
-            randomizerSettings: {},
-            currencyMode: "all", singleCurrency: "gp",
-            includeElectrum: false, useRarityFallbackPrices: true,
-            stackPurchases: true,
-            vendorName: "", vendorDescription: "", vendorImage: "", vendorActorId: "",
-            vendorGoldEnabled: false, vendorGoldReserve: 0,
-            vendorRelationships: {},
-            vendorRelationLevels: { "-2": 25, "-1": 10, "0": 0, "1": 10, "2": 25 },
-            vendorCharismaEnabled: false, vendorCharismaModifier: 1.5, vendorCharismaSource: "cha"
-        };
-
-        let profileData;
-        if (profileName === "Default") {
-            profileData = factoryDefault;
-        } else {
-            const profiles = game.settings.get(MODULE_ID, "storeProfiles") || {};
-            if (profiles[profileName]) {
-                profileData = profiles[profileName];
-            } else if (SHOP_PRESETS[profileName]) {
-                profileData = {
-                    ...factoryDefault,
-                    // Preserve the world's configured party actor & currency settings when loading a starter preset
-                    partyActorId: game.settings.get(MODULE_ID, "partyActorId") || "",
-                    currencyMode: game.settings.get(MODULE_ID, "currencyMode") || "all",
-                    singleCurrency: game.settings.get(MODULE_ID, "singleCurrency") || "gp",
-                    includeElectrum: game.settings.get(MODULE_ID, "includeElectrum") ?? false,
-                    ...foundry.utils.deepClone(SHOP_PRESETS[profileName])
-                };
-            } else {
-                ui.notifications.error(`Profile "${profileName}" not found.`);
-                return;
-            }
-        }
-
-        const settingsToUpdate = [
-            "storeName", "priceModifier", "allowedRarities", "hiddenCategories",
-            "customCompendiums", "priceOverrides", "saleDiscount", "saleItems",
-            "hiddenItems", "blockedSaleItems", "blockedPurchaseItems", "lockedItems",
-            "epicItems", "epicIcon", "epicColor", "epicLabel", "epicEffect",
-            "partyActorId", "customTabName", "customTabCompendiums", "customTabRarityGroup",
-            "useDefaultCompendiums", "sellRatio", "stockEnabled", "showStockQuantity", "randomizerSettings",
-            "currencyMode", "singleCurrency", "includeElectrum", "useRarityFallbackPrices",
-            "stackPurchases",
-            "vendorName", "vendorDescription", "vendorImage", "vendorActorId",
-            "vendorGoldEnabled", "vendorGoldReserve",
-            "vendorRelationships", "vendorRelationLevels",
-            "vendorCharismaEnabled", "vendorCharismaModifier", "vendorCharismaSource"
-        ];
-
-        for (const key of settingsToUpdate) {
-            if (profileData.hasOwnProperty(key)) await game.settings.set(MODULE_ID, key, profileData[key]);
-        }
-        await game.settings.set(MODULE_ID, "currentProfile", profileName);
-
-        if (game.user.isGM) {
-            await StockManager.initializeStockData();
-        }
-    }
-
-    async _onDeletePreset(event, target) {
-        const selectEl = this.element.querySelector(".preset-select");
-        if (!selectEl) return;
-        const profileName = selectEl.value;
-        if (profileName === "Default") return ui.notifications.warn("You cannot delete the Default profile.");
-
-        const profiles = foundry.utils.deepClone(game.settings.get(MODULE_ID, "storeProfiles") || {});
-        if (!profiles[profileName]) {
-            if (SHOP_PRESETS[profileName]) {
-                return ui.notifications.warn(`"${profileName}" is a built-in starter preset and cannot be deleted.`);
-            }
-            return;
-        }
-
-        const confirm = await showStoreDialog({
-            title: "Delete Profile", icon: "fas fa-trash",
-            headerText: "Delete Profile", headerColor: "#D32F2F",
-            message: `Are you sure you want to delete the profile <b>"${profileName}"</b>?`,
-            description: "This action cannot be undone."
-        });
-        if (!confirm) return;
-
-        delete profiles[profileName];
-        await game.settings.set(MODULE_ID, "storeProfiles", profiles);
-        await StockManager.clearProfileStock(profileName);
-        await game.settings.set(MODULE_ID, "currentProfile", "Default");
-        this.render();
-    }
-
-    // --- Per-Item Toggle Actions ---
+    // --- Per-Item GM Toggles & Bulk Actions ---
 
     async _onPriceOverrideChange(event) {
         event.preventDefault();
@@ -2683,143 +1254,61 @@ export class DnD5eStore extends HandlebarsApplicationMixin(ApplicationV2) {
         await game.settings.set(MODULE_ID, "priceOverrides", overrides);
     }
 
-    async _onResetPrice(event, target) {
+    async _onResetPrice(_event, target) {
         const itemName = target.dataset.name;
-        const overrides = foundry.utils.deepClone(game.settings.get(MODULE_ID, "priceOverrides"));
-        if (overrides.hasOwnProperty(itemName)) {
+        const overrides = foundry.utils.deepClone(game.settings.get(MODULE_ID, "priceOverrides") || {});
+        if (Object.prototype.hasOwnProperty.call(overrides, itemName)) {
             delete overrides[itemName];
             await game.settings.set(MODULE_ID, "priceOverrides", overrides);
         }
     }
 
-    async _onToggleSale(event, target) {
-        const itemName = target.dataset.name;
-        const saleItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "saleItems"));
-        if (saleItems[itemName]) { delete saleItems[itemName]; } else { saleItems[itemName] = true; }
-        await game.settings.set(MODULE_ID, "saleItems", saleItems);
-        this.render();
+    async _toggleItemSetting(settingKey, itemName) {
+        if (!itemName) return;
+        const map = foundry.utils.deepClone(game.settings.get(MODULE_ID, settingKey) || {});
+        if (map[itemName]) delete map[itemName];
+        else map[itemName] = true;
+        await game.settings.set(MODULE_ID, settingKey, map);
     }
 
-    async _onToggleHidden(event, target) {
-        const itemName = target.dataset.name;
-        const hiddenItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "hiddenItems"));
-        if (hiddenItems[itemName]) { delete hiddenItems[itemName]; } else { hiddenItems[itemName] = true; }
-        await game.settings.set(MODULE_ID, "hiddenItems", hiddenItems);
-        this.render();
-    }
+    _onToggleSale(_event, target)          { return this._toggleItemSetting("saleItems", target.dataset.name); }
+    _onToggleHidden(_event, target)        { return this._toggleItemSetting("hiddenItems", target.dataset.name); }
+    _onToggleBlockSale(_event, target)     { return this._toggleItemSetting("blockedSaleItems", target.dataset.name); }
+    _onToggleBlockPurchase(_event, target) { return this._toggleItemSetting("blockedPurchaseItems", target.dataset.name); }
+    _onToggleLock(_event, target)          { return this._toggleItemSetting("lockedItems", target.dataset.name); }
+    _onToggleEpic(_event, target)          { return this._toggleItemSetting("epicItems", target.dataset.name); }
 
-    async _onToggleBlockSale(event, target) {
-        const itemName = target.dataset.name;
-        const blockedSaleItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "blockedSaleItems"));
-        if (blockedSaleItems[itemName]) { delete blockedSaleItems[itemName]; } else { blockedSaleItems[itemName] = true; }
-        await game.settings.set(MODULE_ID, "blockedSaleItems", blockedSaleItems);
-        this.render();
-    }
-
-    async _onToggleBlockPurchase(event, target) {
-        const itemName = target.dataset.name;
-        const blockedPurchaseItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "blockedPurchaseItems"));
-        if (blockedPurchaseItems[itemName]) { delete blockedPurchaseItems[itemName]; } else { blockedPurchaseItems[itemName] = true; }
-        await game.settings.set(MODULE_ID, "blockedPurchaseItems", blockedPurchaseItems);
-        this.render();
-    }
-
-    async _onToggleLock(event, target) {
-        const itemName = target.dataset.name;
-        const lockedItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "lockedItems"));
-        if (lockedItems[itemName]) { delete lockedItems[itemName]; } else { lockedItems[itemName] = true; }
-        await game.settings.set(MODULE_ID, "lockedItems", lockedItems);
-        this.render();
-    }
-
-    async _onToggleEpic(event, target) {
-        const itemName = target.dataset.name;
-        const epicItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "epicItems"));
-        if (epicItems[itemName]) { delete epicItems[itemName]; } else { epicItems[itemName] = true; }
-        await game.settings.set(MODULE_ID, "epicItems", epicItems);
-        this.render();
-    }
-
-    // --- Bulk Actions ---
-
-    async _getCurrentTabItemNames() {
+    _getCurrentTabItemNames() {
         const itemNames = [];
-        const rows = this.element.querySelectorAll(`.tab[data-tab="${this.activeTab}"] .store-row`);
-        rows.forEach(row => { const btn = row.querySelector("[data-name]"); if (btn) itemNames.push(btn.dataset.name); });
+        this.element?.querySelectorAll(`.tab[data-tab="${this.activeTab}"] .store-row`).forEach(row => {
+            const btn = row.querySelector("[data-name]");
+            if (btn) itemNames.push(btn.dataset.name);
+        });
         return itemNames;
     }
 
-    async _onMarkAllOnSale(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const saleItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "saleItems"));
-        itemNames.forEach(name => saleItems[name] = true);
-        await game.settings.set(MODULE_ID, "saleItems", saleItems);
+    async _bulkUpdateTabSetting(settingKey, enabled) {
+        const itemNames = this._getCurrentTabItemNames();
+        const map = foundry.utils.deepClone(game.settings.get(MODULE_ID, settingKey) || {});
+        for (const name of itemNames) {
+            if (enabled) map[name] = true;
+            else delete map[name];
+        }
+        await game.settings.set(MODULE_ID, settingKey, map);
     }
 
-    async _onRemoveAllFromSale(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const saleItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "saleItems"));
-        itemNames.forEach(name => delete saleItems[name]);
-        await game.settings.set(MODULE_ID, "saleItems", saleItems);
-    }
+    _onMarkAllOnSale()       { return this._bulkUpdateTabSetting("saleItems", true); }
+    _onRemoveAllFromSale()   { return this._bulkUpdateTabSetting("saleItems", false); }
+    _onShowAllItems()        { return this._bulkUpdateTabSetting("hiddenItems", false); }
+    _onHideAllItems()        { return this._bulkUpdateTabSetting("hiddenItems", true); }
+    _onMakeAllPurchasable()  { return this._bulkUpdateTabSetting("blockedPurchaseItems", false); }
+    _onDisableAllPurchase()  { return this._bulkUpdateTabSetting("blockedPurchaseItems", true); }
+    _onMakeAllSellable()     { return this._bulkUpdateTabSetting("blockedSaleItems", false); }
+    _onDisableAllSale()      { return this._bulkUpdateTabSetting("blockedSaleItems", true); }
+    _onLockAllItems()        { return this._bulkUpdateTabSetting("lockedItems", true); }
+    _onUnlockAllItems()      { return this._bulkUpdateTabSetting("lockedItems", false); }
 
-    async _onShowAllItems(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const hiddenItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "hiddenItems"));
-        itemNames.forEach(name => delete hiddenItems[name]);
-        await game.settings.set(MODULE_ID, "hiddenItems", hiddenItems);
-    }
-
-    async _onHideAllItems(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const hiddenItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "hiddenItems"));
-        itemNames.forEach(name => hiddenItems[name] = true);
-        await game.settings.set(MODULE_ID, "hiddenItems", hiddenItems);
-    }
-
-    async _onMakeAllPurchasable(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const blockedPurchaseItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "blockedPurchaseItems"));
-        itemNames.forEach(name => delete blockedPurchaseItems[name]);
-        await game.settings.set(MODULE_ID, "blockedPurchaseItems", blockedPurchaseItems);
-    }
-
-    async _onDisableAllPurchase(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const blockedPurchaseItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "blockedPurchaseItems"));
-        itemNames.forEach(name => blockedPurchaseItems[name] = true);
-        await game.settings.set(MODULE_ID, "blockedPurchaseItems", blockedPurchaseItems);
-    }
-
-    async _onMakeAllSellable(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const blockedSaleItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "blockedSaleItems"));
-        itemNames.forEach(name => delete blockedSaleItems[name]);
-        await game.settings.set(MODULE_ID, "blockedSaleItems", blockedSaleItems);
-    }
-
-    async _onDisableAllSale(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const blockedSaleItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "blockedSaleItems"));
-        itemNames.forEach(name => blockedSaleItems[name] = true);
-        await game.settings.set(MODULE_ID, "blockedSaleItems", blockedSaleItems);
-    }
-
-    async _onLockAllItems(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const lockedItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "lockedItems"));
-        itemNames.forEach(name => lockedItems[name] = true);
-        await game.settings.set(MODULE_ID, "lockedItems", lockedItems);
-    }
-
-    async _onUnlockAllItems(event, target) {
-        const itemNames = await this._getCurrentTabItemNames();
-        const lockedItems = foundry.utils.deepClone(game.settings.get(MODULE_ID, "lockedItems"));
-        itemNames.forEach(name => delete lockedItems[name]);
-        await game.settings.set(MODULE_ID, "lockedItems", lockedItems);
-    }
-
-    async _onResetAllPrices(event, target) {
+    async _onResetAllPrices() {
         try {
             await game.settings.set(MODULE_ID, "priceOverrides", {});
         } catch (err) {

@@ -318,7 +318,7 @@ export function getUnitPriceCp(doc, opts = {}) {
  */
 export function formatPrice(amountCp, { label = true, mode, singleCurrency } = {}) {
     const effectiveMode = mode ?? getCurrencyMode();
-    const denom = singleCurrency ?? getSingleCurrency();
+    const denom = CURRENCY_TO_CP[singleCurrency] ? singleCurrency : getSingleCurrency();
     const totalCp = Number.isFinite(Number(amountCp)) ? Math.round(Number(amountCp)) : 0;
     const rates = getCurrencyRatesCp();
 
@@ -345,7 +345,7 @@ export function formatPrice(amountCp, { label = true, mode, singleCurrency } = {
         }
     }
 
-    const data = { amount: totalCp, label, mode: effectiveMode, text };
+    const data = { amount: totalCp, label, mode: effectiveMode, singleCurrency: denom, text };
     if (typeof foundry !== "undefined") {
         foundry?.helpers?.Hooks?.callAll?.(`${MODULE_ID}.formatPrice`, data);
     }

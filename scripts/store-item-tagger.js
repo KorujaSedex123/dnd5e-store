@@ -336,8 +336,10 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
         };
 
         if (newRarity === "mundane" || newRarity === "none" || !newRarity) {
+            updateData["system.rarity"] = "";
             updateData["system.rarities"] = [];
         } else if (RARITY_KEYS.includes(newRarity)) {
+            updateData["system.rarity"] = newRarity;
             updateData["system.rarities"] = [newRarity];
         }
 
@@ -383,9 +385,11 @@ export class StoreItemTagger extends HandlebarsApplicationMixin(ApplicationV2) {
             }
 
             if (newRarity === "none" || newRarity === "mundane") {
+                u["system.rarity"] = "";
                 u["system.rarities"] = [];
                 u[`flags.${MODULE_ID}.-=${STORE_FLAGS.rarity}`] = null;
             } else if (newRarity && RARITY_KEYS.includes(newRarity)) {
+                u["system.rarity"] = newRarity;
                 u["system.rarities"] = [newRarity];
                 u[`flags.${MODULE_ID}.-=${STORE_FLAGS.rarity}`] = null;
             }

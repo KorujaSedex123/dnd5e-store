@@ -21,24 +21,24 @@ import {
     formatInputPrice,
     parsePriceInput
 } from "./store-utils.js";
-
+import { StockManager } from "./stock-manager.js";
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
 export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "dnd5e-store-negotiation-gm",
         window: {
-            title:     "Negotiation Request",
-            icon:      "fas fa-handshake",
+            title: "Negotiation Request",
+            icon: "fas fa-handshake",
             resizable: false,
-            controls:  []
+            controls: []
         },
         position: { width: 340, height: "auto" },
-        classes:  ["dnd5e-store-negotiation-gm"],
+        classes: ["dnd5e-store-negotiation-gm"],
         actions: {
-            counter:  GMNegotiationApp.prototype._onCounter,
-            accept:   GMNegotiationApp.prototype._onAccept,
-            reject:   GMNegotiationApp.prototype._onReject,
+            counter: GMNegotiationApp.prototype._onCounter,
+            accept: GMNegotiationApp.prototype._onAccept,
+            reject: GMNegotiationApp.prototype._onReject,
             viewItem: GMNegotiationApp.prototype._onViewItem
         }
     };
@@ -76,7 +76,7 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
         if (!flag?.active) return;
 
         const confirmed = await DialogV2.confirm({
-            window:  { title: "Cancel Negotiation" },
+            window: { title: "Cancel Negotiation" },
             content: "<p>Close and cancel the active negotiation?</p>"
         });
         if (!confirmed) return false;
@@ -89,7 +89,7 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     // ---------------------------------------------------------------
 
     async _prepareContext(options) {
-        const flag  = this._getFlag() ?? {};
+        const flag = this._getFlag() ?? {};
         const stage = flag.stage ?? NEGOTIATION_STAGES.PENDING_GM;
 
         let itemImg = "icons/svg/item-bag.svg";
@@ -107,21 +107,21 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
         return {
             flag,
             stage,
-            playerName:        flag.playerName  ?? "Unknown",
-            itemName:          flag.itemName    ?? "",
+            playerName: flag.playerName ?? "Unknown",
+            itemName: flag.itemName ?? "",
             itemImg,
-            itemUuid:          flag.itemUuid    ?? "",
+            itemUuid: flag.itemUuid ?? "",
             basePrice,
-            type:              flag.type        ?? "buy",
-            itemSource:        flag.itemSource  ?? "personal",
-            playerOffer:       flag.playerOffer ?? 0,
-            gmCounter:         flag.gmCounter   ?? null,
-            skillRoll:         flag.skillRoll   ?? null,
+            type: flag.type ?? "buy",
+            itemSource: flag.itemSource ?? "personal",
+            playerOffer: flag.playerOffer ?? 0,
+            gmCounter: flag.gmCounter ?? null,
+            skillRoll: flag.skillRoll ?? null,
             counterInputValue: formatInputPrice(basePrice),
-            currency:          getSystemCurrency(),
-            currencyMode:      getCurrencyMode(),
-            isPendingGm:       stage === NEGOTIATION_STAGES.PENDING_GM,
-            isPendingGmFinal:  stage === NEGOTIATION_STAGES.PENDING_GM_FINAL
+            currency: getSystemCurrency(),
+            currencyMode: getCurrencyMode(),
+            isPendingGm: stage === NEGOTIATION_STAGES.PENDING_GM,
+            isPendingGmFinal: stage === NEGOTIATION_STAGES.PENDING_GM_FINAL
         };
     }
 
@@ -130,7 +130,7 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
     // ---------------------------------------------------------------
 
     async _onCounter(event, target) {
-        const input        = this.element?.querySelector("input[name='counterOffer']");
+        const input = this.element?.querySelector("input[name='counterOffer']");
         const counterOffer = parsePriceInput(input?.value ?? "");
 
         if (counterOffer === null || counterOffer <= 0) {
@@ -138,14 +138,22 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
         }
 
         const partyActor = this._getPartyActor();
-        const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        const flag = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
         if (!flag?.active) return;
+
+        if (flag.type === "sell"
+            && getCurrencyMode() !== "disabled"
+            && game.settings.get(MODULE_ID, "vendorGoldEnabled")
+            && StockManager.getVendorReserve() < agreedPrice
+        ) {
+            return ui.notifications.warn(game.i18n.localize("DND5E_STORE.Notifications.MerchantNoGold"));
+        }
 
         try {
             await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
                 ...flag,
                 gmCounter: counterOffer,
-                stage:     NEGOTIATION_STAGES.PENDING_PLAYER
+                stage: NEGOTIATION_STAGES.PENDING_PLAYER
             });
         } catch (err) {
             console.error(`${MODULE_ID} | GMNegotiationApp._onCounter failed:`, err);
@@ -155,7 +163,7 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     async _onAccept(event, target) {
         const partyActor = this._getPartyActor();
-        const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        const flag = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
         if (!flag?.active) return;
 
         const agreedPrice = flag.playerOffer;
@@ -181,7 +189,7 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     async _onReject(event, target) {
         const partyActor = this._getPartyActor();
-        const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        const flag = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
         if (!flag?.active) return;
 
         try {
@@ -232,13 +240,13 @@ export class GMNegotiationApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     async _cancelFlag() {
         const partyActor = this._getPartyActor();
-        const flag       = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        const flag = partyActor?.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
         if (!flag) return;
 
         await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
             ...flag,
             active: false,
-            stage:  NEGOTIATION_STAGES.CANCELLED
+            stage: NEGOTIATION_STAGES.CANCELLED
         });
         await partyActor.unsetFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
     }

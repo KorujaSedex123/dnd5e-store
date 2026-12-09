@@ -253,6 +253,12 @@ export const EXPORTABLE_SETTINGS = [
     "negotiationsEnabled"
 ];
 
+/** Settings keys saved and restored per merchant profile */
+export const PROFILE_SETTINGS = EXPORTABLE_SETTINGS.filter(
+    key => key !== "chatPrivacy" && key !== "chatMessageStyle"
+);
+
+
 /** Settings stored as objects (used for merge logic during import) */
 export const OBJECT_SETTINGS = [
     "allowedRarities", "hiddenCategories", "priceOverrides", "saleItems",

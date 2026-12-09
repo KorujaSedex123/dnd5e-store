@@ -27,14 +27,14 @@ import { MODULE_ID, NEGOTIATION_FLAG_KEY, NEGOTIATION_STAGES } from "./store-con
 // ---------------------------------------------------------------
 let _gmWriteQueue = Promise.resolve();
 
-function enqueueGmWrite(fn) {
+export function enqueueGmWrite(fn) {
     const run = _gmWriteQueue.then(fn, fn);
     _gmWriteQueue = run.catch(() => {});
     return run;
 }
 
 // ---------------------------------------------------------------
-// Query key constants
+// Query key constants & validation helpers
 // ---------------------------------------------------------------
 const Q = {
     decrementStock:        `${MODULE_ID}.decrementStock`,
@@ -48,6 +48,153 @@ const Q = {
     recordNegotiationRoll: `${MODULE_ID}.recordNegotiationRoll`,
     adjustVendorReserve:   `${MODULE_ID}.adjustVendorReserve`
 };
+
+const ALLOWED_HAGGLE_SKILLS = new Set(["per", "dec", "itm"]);
+
+function _toPositiveInt(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return null;
+    const rounded = Math.round(n);
+    return rounded > 0 ? rounded : null;
+}
+
+function _toNonNegativeInt(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return null;
+    const rounded = Math.round(n);
+    return rounded >= 0 ? rounded : null;
+}
+
+/**
+ * Resolves the configured Group / Party Actor and rejects any request targeting
+ * a different actor ID.
+ * @param {string} [requestedPartyActorId]
+ * @returns {Actor|null}
+ */
+function _resolveAuthorizedPartyActor(requestedPartyActorId) {
+    const configuredId = game.settings.get(MODULE_ID, "partyActorId");
+    if (!configuredId) return null;
+    if (requestedPartyActorId && requestedPartyActorId !== configuredId) return null;
+    return game.actors.get(configuredId) ?? null;
+}
+
+/**
+ * Shared negotiation transition handler.
+ * Remote player queries execute with `isLocalGm: false`, restricting them to
+ * player-valid transitions (`submitFinal` and accepting a GM counter in `PENDING_PLAYER`).
+ * @param {{ action: string, value?: number|null }} payload
+ * @param {{ isLocalGm?: boolean }} [opts]
+ * @returns {Promise<{ok: boolean, reason?: string}>}
+ */
+function _handleGmRespondNeg({ action, value }, { isLocalGm = false } = {}) {
+    return enqueueGmWrite(async () => {
+        if (!game.user.isGM) return { ok: false, reason: "not_gm" };
+
+        const partyActor = _resolveAuthorizedPartyActor();
+        if (!partyActor) return { ok: false, reason: "no_party_actor" };
+
+        const rawFlag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+        if (!rawFlag?.active) return { ok: false, reason: "no_active_negotiation" };
+        const flag = foundry.utils.deepClone(rawFlag);
+
+        try {
+            switch (action) {
+                case "counter": {
+                    if (!isLocalGm) return { ok: false, reason: "gm_only" };
+                    if (flag.stage !== NEGOTIATION_STAGES.PENDING_GM) {
+                        return { ok: false, reason: "invalid_stage" };
+                    }
+                    const counterOffer = _toPositiveInt(value);
+                    if (!counterOffer) return { ok: false, reason: "invalid_amount" };
+
+                    await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
+                        ...flag,
+                        gmCounter: counterOffer,
+                        stage: NEGOTIATION_STAGES.PENDING_PLAYER
+                    });
+                    break;
+                }
+
+                case "accept": {
+                    // Remote callers (players) may ONLY accept an existing GM counter-offer.
+                    if (!isLocalGm && flag.stage !== NEGOTIATION_STAGES.PENDING_PLAYER) {
+                        return { ok: false, reason: "gm_only" };
+                    }
+
+                    const isPlayerOfferStage = flag.stage === NEGOTIATION_STAGES.PENDING_GM
+                        || flag.stage === NEGOTIATION_STAGES.PENDING_GM_FINAL;
+                    const agreedPrice = isPlayerOfferStage ? flag.playerOffer : flag.gmCounter;
+
+                    if (!Number.isFinite(agreedPrice) || agreedPrice <= 0) {
+                        return { ok: false, reason: "invalid_amount" };
+                    }
+
+                    // A buy is paid from the player's own funds — block finalizing the
+                    // purchase if they can no longer cover the agreed price.
+                    if (flag.type === "buy" && getCurrencyMode() !== "disabled") {
+                        const playerActor = game.users.get(flag.playerId)?.character;
+                        if (playerActor && getActorWealth(playerActor) < agreedPrice) {
+                            return { ok: false, reason: "insufficient_funds" };
+                        }
+                    }
+
+                    // A sell is paid from the merchant's reserve when enabled.
+                    if (flag.type === "sell"
+                        && getCurrencyMode() !== "disabled"
+                        && game.settings.get(MODULE_ID, "vendorGoldEnabled")
+                        && StockManager.getVendorReserve() < agreedPrice
+                    ) {
+                        return { ok: false, reason: "merchant_no_gold" };
+                    }
+
+                    await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
+                        ...flag,
+                        agreedPrice,
+                        stage: NEGOTIATION_STAGES.ACCEPTED
+                    });
+                    break;
+                }
+
+                case "reject": {
+                    if (!isLocalGm) return { ok: false, reason: "gm_only" };
+
+                    await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
+                        ...flag,
+                        active: false,
+                        stage: NEGOTIATION_STAGES.CANCELLED
+                    });
+                    await partyActor.unsetFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
+                    break;
+                }
+
+                case "submitFinal": {
+                    if (flag.stage !== NEGOTIATION_STAGES.PENDING_PLAYER) {
+                        return { ok: false, reason: "invalid_stage" };
+                    }
+                    const finalOffer = _toPositiveInt(value);
+                    if (!finalOffer) return { ok: false, reason: "invalid_amount" };
+                    if (flag.type === "sell" && finalOffer < (flag.basePrice ?? 0)) {
+                        return { ok: false, reason: "offer_below_base" };
+                    }
+
+                    await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
+                        ...flag,
+                        playerOffer: finalOffer,
+                        stage: NEGOTIATION_STAGES.PENDING_GM_FINAL
+                    });
+                    break;
+                }
+
+                default:
+                    return { ok: false, reason: "unknown_action" };
+            }
+            return { ok: true };
+        } catch (err) {
+            console.error(`${MODULE_ID} | gmRespondNeg query failed (action=${action}):`, err);
+            return { ok: false, reason: "update_failed" };
+        }
+    });
+}
 
 // ---------------------------------------------------------------
 // Registration — called once from the `init` hook on all clients.
@@ -64,6 +211,9 @@ export function registerQueryHandlers() {
     // --- Stock: Decrement (buy) ---
     CONFIG.queries[Q.decrementStock] = ({ uuid, amount }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
+        if (typeof uuid !== "string" || !uuid.trim()) return { ok: false, reason: "invalid_uuid" };
+        const qty = _toPositiveInt(amount);
+        if (!qty) return { ok: false, reason: "invalid_amount" };
 
         const actor = StockManager.getStoreActor();
         if (!actor) return { ok: true };
@@ -78,9 +228,9 @@ export function registerQueryHandlers() {
         if (!itemStock?.stockpile || itemStock.stockpile.u) return { ok: true };
 
         const currentQty = itemStock.stockpile.q ?? 0;
-        if (currentQty < amount) return { ok: false, reason: "out_of_stock" };
+        if (currentQty < qty) return { ok: false, reason: "out_of_stock" };
 
-        stockData[key].stockpile.q = currentQty - amount;
+        stockData[key].stockpile.q = currentQty - qty;
         const version = actor.getFlag(MODULE_ID, `${stockKey}.version`) || 1;
 
         try {
@@ -98,6 +248,9 @@ export function registerQueryHandlers() {
     // --- Stock: Increment (sell) ---
     CONFIG.queries[Q.incrementStock] = ({ uuid, amount }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
+        if (typeof uuid !== "string" || !uuid.trim()) return { ok: false, reason: "invalid_uuid" };
+        const qty = _toPositiveInt(amount);
+        if (!qty) return { ok: false, reason: "invalid_amount" };
 
         const actor = StockManager.getStoreActor();
         if (!actor) return { ok: true };
@@ -115,9 +268,9 @@ export function registerQueryHandlers() {
 
         try {
             if (!stockData[key] || !stockData[key].stockpile || currentQty === null || currentQty === undefined) {
-                stockData[key] = { stockpile: { q: amount, r: 0, u: false } };
+                stockData[key] = { stockpile: { q: qty, r: 0, u: false } };
             } else {
-                stockData[key].stockpile.q = currentQty + amount;
+                stockData[key].stockpile.q = currentQty + qty;
             }
 
             const version = actor.getFlag(MODULE_ID, `${stockKey}.version`) || 1;
@@ -136,11 +289,14 @@ export function registerQueryHandlers() {
     CONFIG.queries[Q.depositToParty] = ({ partyActorId, amount }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
-        const partyActor = game.actors.get(partyActorId);
+        const partyActor = _resolveAuthorizedPartyActor(partyActorId);
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
 
+        const validAmount = _toPositiveInt(amount);
+        if (!validAmount) return { ok: false, reason: "invalid_amount" };
+
         try {
-            await addGold(partyActor, amount);
+            await addGold(partyActor, validAmount);
             return { ok: true };
         } catch (err) {
             console.error(`${MODULE_ID} | depositToParty query failed:`, err);
@@ -152,17 +308,20 @@ export function registerQueryHandlers() {
     CONFIG.queries[Q.withdrawFromParty] = ({ partyActorId, amount }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
-        const partyActor = game.actors.get(partyActorId);
+        const partyActor = _resolveAuthorizedPartyActor(partyActorId);
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
+
+        const validAmount = _toPositiveInt(amount);
+        if (!validAmount) return { ok: false, reason: "invalid_amount" };
 
         // Re-read balance inside the serialized handler — atomic check
         if (getCurrencyMode() !== "disabled") {
             const currentBalance = getActorWealth(partyActor);
-            if (currentBalance < amount) return { ok: false, reason: "insufficient_funds" };
+            if (currentBalance < validAmount) return { ok: false, reason: "insufficient_funds" };
         }
 
         try {
-            await deductGold(partyActor, amount);
+            await deductGold(partyActor, validAmount);
             return { ok: true, newBalance: getActorWealth(partyActor) };
         } catch (err) {
             console.error(`${MODULE_ID} | withdrawFromParty query failed:`, err);
@@ -177,15 +336,19 @@ export function registerQueryHandlers() {
     CONFIG.queries[Q.sellFromParty] = ({ partyActorId, itemId, amount, qty = 1 }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
-        const partyActor = game.actors.get(partyActorId);
+        const partyActor = _resolveAuthorizedPartyActor(partyActorId);
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
+
+        const validAmount = _toNonNegativeInt(amount);
+        const validQty = _toPositiveInt(qty);
+        if (validAmount === null || !validQty) return { ok: false, reason: "invalid_amount" };
 
         const item = partyActor.items.get(itemId);
         if (!item) return { ok: false, reason: "item_not_found" };
 
         try {
-            await removeUnits(item, qty);
-            await addGold(partyActor, amount);
+            await removeUnits(item, validQty);
+            await addGold(partyActor, validAmount);
             return { ok: true };
         } catch (err) {
             console.error(`${MODULE_ID} | sellFromParty query failed:`, err);
@@ -202,9 +365,14 @@ export function registerQueryHandlers() {
         if (!game.settings.get(MODULE_ID, "negotiationsEnabled"))
             return { ok: false, reason: "disabled" };
 
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const partyActor   = partyActorId ? game.actors.get(partyActorId) : null;
+        const partyActor = _resolveAuthorizedPartyActor();
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
+
+        if (type !== "buy" && type !== "sell") return { ok: false, reason: "invalid_type" };
+        const normalizedSource = itemSource === "party" ? "party" : "personal";
+        const validOffer = _toPositiveInt(playerOffer);
+        const validBasePrice = _toNonNegativeInt(basePrice);
+        if (!validOffer || validBasePrice === null) return { ok: false, reason: "invalid_amount" };
 
         const existing = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
         if (existing?.active && existing.playerId !== playerId)
@@ -212,22 +380,22 @@ export function registerQueryHandlers() {
 
         try {
             await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
-                active:      true,
+                active: true,
                 playerId,
                 playerName,
                 itemUuid,
-                itemId:      itemId ?? null,
+                itemId: itemId ?? null,
                 itemName,
-                basePrice,
+                basePrice: validBasePrice,
                 type,
                 // "personal" (default) deletes from the player's own character on accept;
                 // "party" deletes from the Party Actor via the sellFromParty query instead.
-                itemSource:  itemSource ?? "personal",
-                playerOffer,
-                gmCounter:   null,
+                itemSource: normalizedSource,
+                playerOffer: validOffer,
+                gmCounter: null,
                 agreedPrice: null,
-                skillRoll:   null,
-                stage:       NEGOTIATION_STAGES.PENDING_GM
+                skillRoll: null,
+                stage: NEGOTIATION_STAGES.PENDING_GM
             });
             return { ok: true };
         } catch (err) {
@@ -236,82 +404,10 @@ export function registerQueryHandlers() {
         }
     });
 
-    // --- Negotiation: GM Respond ---
-    // Handles all GM-side responses (counter, accept, reject) and the
-    // player's final offer submission, which routes through the GM for the write.
-    CONFIG.queries[Q.gmRespondNeg] = ({ action, value }) => enqueueGmWrite(async () => {
-        if (!game.user.isGM) return { ok: false, reason: "not_gm" };
-
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const partyActor   = partyActorId ? game.actors.get(partyActorId) : null;
-        if (!partyActor) return { ok: false, reason: "no_party_actor" };
-
-        const rawFlag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
-        if (!rawFlag?.active) return { ok: false, reason: "no_active_negotiation" };
-        const flag = foundry.utils.deepClone(rawFlag);
-
-        try {
-            switch (action) {
-                case "counter":
-                    await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
-                        ...flag,
-                        gmCounter: value,
-                        stage:     NEGOTIATION_STAGES.PENDING_PLAYER
-                    });
-                    break;
-
-                case "accept": {
-                    // agreedPrice: use player's offer at PENDING_GM or PENDING_GM_FINAL,
-                    // or the GM's own counter if accepting that.
-                    const agreedPrice = (flag.stage === NEGOTIATION_STAGES.PENDING_GM || flag.stage === NEGOTIATION_STAGES.PENDING_GM_FINAL)
-                        ? flag.playerOffer
-                        : flag.gmCounter;
-
-                    // A buy is paid from the player's own funds — block finalizing the
-                    // purchase if they can no longer cover the agreed price.
-                    if (flag.type === "buy" && getCurrencyMode() !== "disabled") {
-                        const playerActor = game.users.get(flag.playerId)?.character;
-                        if (playerActor && getActorWealth(playerActor) < agreedPrice) {
-                            return { ok: false, reason: "insufficient_funds" };
-                        }
-                    }
-
-                    await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
-                        ...flag,
-                        agreedPrice,
-                        stage: NEGOTIATION_STAGES.ACCEPTED
-                    });
-                    break;
-                }
-
-                case "reject":
-                    // Only valid at PENDING_GM_FINAL; signals definitive refusal.
-                    await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
-                        ...flag,
-                        active: false,
-                        stage:  NEGOTIATION_STAGES.CANCELLED
-                    });
-                    await partyActor.unsetFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
-                    break;
-
-                case "submitFinal":
-                    // Routed from the player through here so the GM client writes the flag.
-                    await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
-                        ...flag,
-                        playerOffer: value,
-                        stage:       NEGOTIATION_STAGES.PENDING_GM_FINAL
-                    });
-                    break;
-
-                default:
-                    return { ok: false, reason: "unknown_action" };
-            }
-            return { ok: true };
-        } catch (err) {
-            console.error(`${MODULE_ID} | gmRespondNeg query failed (action=${action}):`, err);
-            return { ok: false, reason: "update_failed" };
-        }
-    });
+    // --- Negotiation: GM / Player Respond ---
+    // Remote invocations run with `isLocalGm: false` so players can only submit
+    // final offers or accept a GM counter-offer.
+    CONFIG.queries[Q.gmRespondNeg] = (payload) => _handleGmRespondNeg(payload, { isLocalGm: false });
 
     // --- Negotiation: Cancel ---
     // Clears the active negotiation flag. Called by the player on close,
@@ -319,8 +415,7 @@ export function registerQueryHandlers() {
     CONFIG.queries[Q.cancelNegotiation] = () => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const partyActor   = partyActorId ? game.actors.get(partyActorId) : null;
+        const partyActor = _resolveAuthorizedPartyActor();
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
 
         const rawFlag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
@@ -332,7 +427,7 @@ export function registerQueryHandlers() {
             await partyActor.setFlag(MODULE_ID, NEGOTIATION_FLAG_KEY, {
                 ...flag,
                 active: false,
-                stage:  NEGOTIATION_STAGES.CANCELLED
+                stage: NEGOTIATION_STAGES.CANCELLED
             });
             await partyActor.unsetFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
             return { ok: true };
@@ -347,12 +442,16 @@ export function registerQueryHandlers() {
     CONFIG.queries[Q.recordNegotiationRoll] = ({ skill, label, total }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
-        const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
-        const partyActor   = partyActorId ? game.actors.get(partyActorId) : null;
+        if (!ALLOWED_HAGGLE_SKILLS.has(skill) || !Number.isFinite(Number(total))) {
+            return { ok: false, reason: "invalid_roll" };
+        }
+
+        const partyActor = _resolveAuthorizedPartyActor();
         if (!partyActor) return { ok: false, reason: "no_party_actor" };
 
         const rawFlag = partyActor.getFlag(MODULE_ID, NEGOTIATION_FLAG_KEY);
         if (!rawFlag?.active) return { ok: false, reason: "no_active_negotiation" };
+        if (rawFlag.skillRoll) return { ok: false, reason: "roll_already_recorded" };
         const flag = foundry.utils.deepClone(rawFlag);
 
         try {
@@ -360,8 +459,8 @@ export function registerQueryHandlers() {
                 ...flag,
                 skillRoll: {
                     skill,
-                    label,
-                    total,
+                    label: String(label || skill),
+                    total: Number(total),
                     timestamp: Date.now()
                 }
             });
@@ -377,8 +476,20 @@ export function registerQueryHandlers() {
     CONFIG.queries[Q.adjustVendorReserve] = ({ deltaCp }) => enqueueGmWrite(async () => {
         if (!game.user.isGM) return { ok: false, reason: "not_gm" };
 
+        const delta = Number(deltaCp);
+        if (!Number.isFinite(delta)) return { ok: false, reason: "invalid_amount" };
+
+        if (getCurrencyMode() === "disabled" || !game.settings.get(MODULE_ID, "vendorGoldEnabled")) {
+            return { ok: true, newReserve: StockManager.getVendorReserve() };
+        }
+
+        const roundedDelta = Math.round(delta);
+        if (roundedDelta < 0 && StockManager.getVendorReserve() < Math.abs(roundedDelta)) {
+            return { ok: false, reason: "merchant_no_gold" };
+        }
+
         try {
-            const newReserve = await StockManager.adjustVendorReserve(deltaCp);
+            const newReserve = await StockManager.adjustVendorReserve(roundedDelta);
             return { ok: true, newReserve };
         } catch (err) {
             console.error(`${MODULE_ID} | adjustVendorReserve query failed:`, err);
@@ -549,7 +660,7 @@ export async function queryStartNegotiation(params) {
  */
 export async function queryGMRespondNeg(action, value = null) {
     if (game.user.isGM) {
-        return await CONFIG.queries[Q.gmRespondNeg]({ action, value });
+        return await _handleGmRespondNeg({ action, value }, { isLocalGm: true });
     }
 
     const gm = game.users.activeGM;

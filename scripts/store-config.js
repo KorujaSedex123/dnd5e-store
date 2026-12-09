@@ -26,7 +26,7 @@ import {
     getDefaultCompendiumPacks,
     getValidItemTypes,
     classifyItemCategory,
-    isArmorItem,
+    matchesCustomCategory,
     getItemRarity,
     formatInputPrice,
     parsePriceInput,
@@ -43,18 +43,9 @@ import {
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-/**
- * Checks whether a document from a custom compendium belongs in `categoryKey`.
- * @param {Item} doc
- * @param {string} categoryKey
- * @returns {boolean}
- */
-function _matchesCustomCategory(doc, categoryKey) {
-    const expectedTypes = CATEGORY_ITEM_TYPES[categoryKey];
-    if (expectedTypes && !expectedTypes.includes(doc.type)) return false;
-    if (categoryKey === "Armor & Shields") return isArmorItem(doc);
-    if ((categoryKey === "Gear & Tools" || categoryKey === "Magic & Loot") && isArmorItem(doc)) return false;
-    return true;
+function _parseNonNegativeInt(val, fallback) {
+    const parsed = parseInt(val, 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
 /**
@@ -88,10 +79,10 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static PARTS = { form: { template: "modules/dnd5e-store/templates/store-config.hbs" } };
 
-    async _prepareContext(options) {
-        const priceMod = game.settings.get(MODULE_ID, "priceModifier");
-        const saleDiscount = game.settings.get(MODULE_ID, "saleDiscount");
-        const sellRatio = game.settings.get(MODULE_ID, "sellRatio");
+    async _prepareContext(_options) {
+        const priceMod = game.settings.get(MODULE_ID, "priceModifier") ?? 100;
+        const saleDiscount = game.settings.get(MODULE_ID, "saleDiscount") ?? 10;
+        const sellRatio = game.settings.get(MODULE_ID, "sellRatio") ?? 0.5;
 
         const allowedRarities = game.settings.get(MODULE_ID, "allowedRarities") || {};
         const hiddenCategories = game.settings.get(MODULE_ID, "hiddenCategories") || {};
@@ -128,7 +119,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
         const hasPartyActor = !!(partyActorId && game.actors.get(partyActorId));
         const stockEnabled = game.settings.get(MODULE_ID, "stockEnabled");
-        const showStockQuantity = game.settings.get(MODULE_ID, "showStockQuantity");
+        const showStockQuantity = game.settings.get(MODULE_ID, "showStockQuantity") ?? true;
         const negotiationsEnabled = game.settings.get(MODULE_ID, "negotiationsEnabled");
 
         const storeActor = StockManager.getStoreActor();
@@ -149,27 +140,27 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             .map(a => ({ id: a.id, name: a.name }))
             .sort((a, b) => a.name.localeCompare(b.name));
 
-        // Filter packs that have at least one valid item type (only exclude active ruleset defaults + non-shop packs)
+        // Filter packs concurrently via Promise.all
         const validItemTypes = getValidItemTypes();
         const excludedPacks = getExcludedSystemPacks(rulesVersion);
         const candidatePacks = game.packs.filter(p =>
             p.documentName === "Item" && !excludedPacks.includes(p.collection)
         );
 
-        const availablePacks = [];
-        for (const pack of candidatePacks) {
-            const index = await pack.getIndex();
-            const hasValidType = index.some(entry => validItemTypes.includes(entry.type));
-            if (hasValidType) {
-                availablePacks.push({
-                    id: pack.collection,
-                    label: `${pack.metadata.label} (${pack.collection})`
-                });
-            }
-        }
-        availablePacks.sort((a, b) => a.label.localeCompare(b.label));
+        const packEntries = await Promise.all(
+            candidatePacks.map(async (pack) => {
+                const index = await pack.getIndex();
+                const hasValidType = index.some(entry => validItemTypes.includes(entry.type));
+                return hasValidType
+                    ? { id: pack.collection, label: `${pack.metadata.label} (${pack.collection})` }
+                    : null;
+            })
+        );
+        const availablePacks = packEntries
+            .filter(Boolean)
+            .sort((a, b) => a.label.localeCompare(b.label));
 
-        // Group / Party Actor Ownership Info
+        // Group / Party Actor Ownership Info (players need at least Observer >= 2)
         let partyActorOwnership = "";
         let partyActorOwnershipOk = false;
         if (selectedPartyActor) {
@@ -178,14 +169,12 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 const defaultOwnership = partyActor.ownership.default ?? 0;
                 const ownershipLevels = { 0: "None", 1: "Limited", 2: "Observer", 3: "Owner" };
                 partyActorOwnership = ownershipLevels[defaultOwnership] || "None";
-                partyActorOwnershipOk = true;
+                partyActorOwnershipOk = defaultOwnership >= 2;
             }
         }
 
-        let allCategories = foundry.utils.deepClone(STANDARD_CATEGORIES);
-
-        const hasCustomTab = customTabCompendiums.some(p => p && p.trim() !== "");
-        if (hasCustomTab) {
+        const allCategories = foundry.utils.deepClone(STANDARD_CATEGORIES);
+        if (customTabCompendiums.some(p => p && p.trim() !== "")) {
             allCategories.push({
                 id: "custom-tab",
                 label: customTabName || "General",
@@ -205,7 +194,6 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             isVisible: !hiddenCategories[cat.key]
         }));
 
-        // Stock Category Defaults for template (7 rarities per category)
         const stockCategoryDefaults = STANDARD_CATEGORIES.map(cat => {
             const defaults = {};
             for (const r of RARITY_KEYS) {
@@ -213,11 +201,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     ?? defaultCategorySettings[cat.key]?.[r]
                     ?? 0;
             }
-            return {
-                key: cat.key,
-                label: cat.label,
-                defaults
-            };
+            return { key: cat.key, label: cat.label, defaults };
         });
 
         // Vendor settings — loaded for the Vendor tab
@@ -246,8 +230,6 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const level = cleanedRelationships[actor.id] ?? 0;
             const pct = vendorRelationLevels[String(level)] ?? 0;
             const relationBadge = formatRelationBadge(level, pct);
-            const relationEffect = relationBadge.text;
-            const effectClass = relationBadge.className;
 
             let charismaEffect = "—";
             let charismaEffectClass = "effect-neutral";
@@ -278,8 +260,8 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 name: actor.name,
                 img: actor.img,
                 relationLevel: level,
-                relationEffect,
-                effectClass,
+                relationEffect: relationBadge.text,
+                effectClass: relationBadge.className,
                 charismaEffect,
                 charismaEffectClass,
                 charismaPctRaw,
@@ -368,18 +350,14 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 tabs.forEach(t => t.classList.remove("active"));
                 e.currentTarget.classList.add("active");
 
-                const contents = html.querySelectorAll(".tab-content");
-                contents.forEach(c => c.classList.remove("active"));
-                const target = html.querySelector(`.tab-content[data-tab="${tabId}"]`);
-                if (target) target.classList.add("active");
+                html.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+                html.querySelector(`.tab-content[data-tab="${tabId}"]`)?.classList.add("active");
             });
         });
 
-        // Slider logic
-        const sliders = html.querySelectorAll("input[type='range']");
-        sliders.forEach(range => {
+        html.querySelectorAll("input[type='range']").forEach(range => {
             const display = range.nextElementSibling;
-            if (display && display.classList.contains("range-value")) {
+            if (display?.classList.contains("range-value")) {
                 range.addEventListener("input", (e) => {
                     display.innerText = `${e.target.value}%`;
                 });
@@ -418,7 +396,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         const defaultOwnership = actor.ownership.default ?? 0;
                         const ownershipLevels = { 0: "None", 1: "Limited", 2: "Observer", 3: "Owner" };
                         ownershipText = ownershipLevels[defaultOwnership] || "None";
-                        isOk = true;
+                        isOk = defaultOwnership >= 2;
                     }
                 }
 
@@ -429,7 +407,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         const statusSpan = ownershipInfo.querySelector(".ownership-status");
                         if (valueSpan) valueSpan.textContent = ownershipText;
                         if (statusSpan) {
-                            statusSpan.textContent = isOk ? "Status: OK" : "Status: WARNING (Read Docs)";
+                            statusSpan.textContent = isOk ? "Status: OK" : "Status: WARNING (Set Observer+)";
                             statusSpan.classList.remove("status-ok", "status-warning");
                             statusSpan.classList.add(isOk ? "status-ok" : "status-warning");
                         }
@@ -464,20 +442,16 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         cb.checked = false;
                     }
                     const descSpan = card.querySelector(".stock-description");
-                    if (descSpan) {
-                        descSpan.innerHTML = stockReady ? readyText : blockedText;
-                    }
+                    if (descSpan) descSpan.innerHTML = stockReady ? readyText : blockedText;
                 }
             });
         }
 
         // Category Cards Toggle Visual
-        const categoryCards = html.querySelectorAll(".category-card");
-        categoryCards.forEach(card => {
+        html.querySelectorAll(".category-card").forEach(card => {
             card.addEventListener("click", (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-
                 const checkbox = card.querySelector("input[type='checkbox']");
                 if (checkbox) {
                     checkbox.checked = !checkbox.checked;
@@ -486,15 +460,12 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             });
         });
 
-        // Toggle Card Visual (Stock, Rarity Group, Charisma, Stack Purchases, Merchant Reserve, etc.)
-        const toggleCards = html.querySelectorAll(".stock-toggle-card");
-        toggleCards.forEach(card => {
+        // Toggle Card Visual
+        html.querySelectorAll(".stock-toggle-card").forEach(card => {
             card.addEventListener("click", (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-
                 if (card.classList.contains("disabled")) return;
-
                 const checkbox = card.querySelector("input[type='checkbox']");
                 if (checkbox && !checkbox.disabled) {
                     checkbox.checked = !checkbox.checked;
@@ -511,32 +482,25 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             charismaToggleCard.addEventListener("click", () => {
                 const cb = charismaToggleCard.querySelector("input[type='checkbox']");
                 if (cb) {
-                    if (charismaModifierInput) {
-                        charismaModifierInput.classList.toggle("charisma-input-inactive", !cb.checked);
-                    }
-                    if (charismaSourceSelect) {
-                        charismaSourceSelect.classList.toggle("charisma-input-inactive", !cb.checked);
-                    }
+                    charismaModifierInput?.classList.toggle("charisma-input-inactive", !cb.checked);
+                    charismaSourceSelect?.classList.toggle("charisma-input-inactive", !cb.checked);
                     this._refreshCharismaColumns(html);
                 }
             });
         }
-        if (charismaModifierInput) {
-            charismaModifierInput.addEventListener("input", () => {
-                const cb = charismaToggleCard?.querySelector("input[type='checkbox']");
-                if (cb?.checked) this._refreshCharismaColumns(html);
-            });
-        }
-        if (charismaSourceSelect) {
-            charismaSourceSelect.addEventListener("change", () => {
-                const cb = charismaToggleCard?.querySelector("input[type='checkbox']");
-                if (cb?.checked) this._refreshCharismaColumns(html);
-            });
-        }
+        charismaModifierInput?.addEventListener("input", () => {
+            if (charismaToggleCard?.querySelector("input[type='checkbox']")?.checked) {
+                this._refreshCharismaColumns(html);
+            }
+        });
+        charismaSourceSelect?.addEventListener("change", () => {
+            if (charismaToggleCard?.querySelector("input[type='checkbox']")?.checked) {
+                this._refreshCharismaColumns(html);
+            }
+        });
 
-        // Rarity Matrix: Rarity Button Toggle Visual
-        const rarityBtns = html.querySelectorAll(".rarity-btn");
-        rarityBtns.forEach(btn => {
+        // Rarity Matrix toggles
+        html.querySelectorAll(".rarity-btn").forEach(btn => {
             btn.addEventListener("click", (e) => {
                 e.preventDefault();
                 const checkbox = btn.querySelector("input[type='checkbox']");
@@ -548,65 +512,52 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             });
         });
 
-        // Rarity Matrix: Bulk Column Toggle
-        const bulkColToggles = html.querySelectorAll(".bulk-col-toggle");
-        bulkColToggles.forEach(toggle => {
+        html.querySelectorAll(".bulk-col-toggle").forEach(toggle => {
             toggle.addEventListener("change", (e) => {
                 const rarity = e.target.dataset.rarity;
                 const isChecked = e.target.checked;
-                const rarityCheckboxes = html.querySelectorAll(`.rarities-matrix input[name^="rarities."][name$=".${rarity}"]`);
-                rarityCheckboxes.forEach(cb => {
+                html.querySelectorAll(`.rarities-matrix input[name^="rarities."][name$=".${rarity}"]`).forEach(cb => {
                     cb.checked = isChecked;
-                    const btn = cb.closest(".rarity-btn");
-                    if (btn) btn.classList.toggle("active", isChecked);
+                    cb.closest(".rarity-btn")?.classList.toggle("active", isChecked);
                 });
                 this._updateBulkRowCheckboxes(html);
             });
         });
 
-        // Rarity Matrix: Bulk Row Toggle
-        const bulkRowToggles = html.querySelectorAll(".bulk-row-toggle");
-        bulkRowToggles.forEach(toggle => {
+        html.querySelectorAll(".bulk-row-toggle").forEach(toggle => {
             toggle.addEventListener("change", (e) => {
                 const isChecked = e.target.checked;
                 const row = e.target.closest("tr");
-                if (row) {
-                    const rarityCheckboxes = row.querySelectorAll(".rarity-btn input[type='checkbox']");
-                    rarityCheckboxes.forEach(cb => {
-                        cb.checked = isChecked;
-                        const btn = cb.closest(".rarity-btn");
-                        if (btn) btn.classList.toggle("active", isChecked);
-                    });
-                }
+                row?.querySelectorAll(".rarity-btn input[type='checkbox']").forEach(cb => {
+                    cb.checked = isChecked;
+                    cb.closest(".rarity-btn")?.classList.toggle("active", isChecked);
+                });
                 this._updateBulkColCheckboxes(html);
             });
         });
 
         // Merged Compendiums: Filter category options based on selected pack's item types
-        const packSelects = html.querySelectorAll("select[name^='customCompendiums.'][name$='.pack']");
-        packSelects.forEach(packSelect => {
+        html.querySelectorAll("select[name^='customCompendiums.'][name$='.pack']").forEach(packSelect => {
             this._filterCategoryOptions(packSelect);
-            packSelect.addEventListener("change", () => {
-                this._filterCategoryOptions(packSelect);
-            });
+            packSelect.addEventListener("change", () => this._filterCategoryOptions(packSelect));
         });
 
-        // Vendor tab: update Rel. Bonus and Total columns when relation dropdown or modifier % inputs change
+        // Vendor tab: update Rel. Bonus and Total columns live
         const refreshRelationRow = (select) => {
             const actorId = select.dataset.actorId;
-            const level = parseInt(select.value) || 0;
+            const level = parseInt(select.value, 10) || 0;
             const effectEl = html.querySelector(`.vendor-relation-effect[data-actor-id="${actorId}"]`);
             if (!effectEl) return;
 
             const pctInput = html.querySelector(`.vendor-relation-pct-input[data-level="${level}"]`);
-            const pct = pctInput ? (parseInt(pctInput.value) || 0) : 0;
+            const pct = pctInput ? _parseNonNegativeInt(pctInput.value, 0) : 0;
 
             const relBadge = formatRelationBadge(level, pct);
             effectEl.textContent = relBadge.text;
             effectEl.className = `vendor-relation-effect ${relBadge.className}`;
 
             const row = select.closest(".vendor-relation-row");
-            if (!row || !row.classList.contains("has-charisma")) return;
+            if (!row?.classList.contains("has-charisma")) return;
             const totalEl = row.querySelector(".vr-col-total .vendor-relation-effect");
             if (!totalEl) return;
 
@@ -627,9 +578,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         relationSelects.forEach(select => {
             select.addEventListener("change", () => refreshRelationRow(select));
         });
-
-        const relationPctInputs = html.querySelectorAll(".vendor-relation-pct-input[data-level]");
-        relationPctInputs.forEach(pctInput => {
+        html.querySelectorAll(".vendor-relation-pct-input[data-level]").forEach(pctInput => {
             pctInput.addEventListener("input", () => {
                 relationSelects.forEach(select => refreshRelationRow(select));
             });
@@ -637,68 +586,59 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
         // Vendor image filepicker
         const browseBtn = html.querySelector(".vendor-image-browse");
-        if (browseBtn) {
-            browseBtn.addEventListener("click", (e) => {
-                e.preventDefault();
-                e.stopPropagation();
+        browseBtn?.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
 
-                const pathInput = html.querySelector(".vendor-image-path");
-                const FilePickerClass = foundry.applications.apps.FilePicker.implementation ?? foundry.applications.apps.FilePicker;
-                const picker = new FilePickerClass({
-                    type: "image",
-                    current: pathInput?.value ?? "",
-                    callback: (path) => {
-                        if (pathInput) {
-                            pathInput.value = path;
-                            pathInput.dispatchEvent(new Event("input", { bubbles: true }));
-                        }
-                        let preview = html.querySelector(".vendor-image-preview");
-                        if (preview) {
-                            preview.src = path;
-                        } else {
-                            const img = document.createElement("img");
-                            img.className = "vendor-image-preview";
-                            img.src = path;
-                            img.alt = "Vendor Image";
-                            pathInput?.parentElement?.insertBefore(img, pathInput);
-                        }
-                        const existingClear = html.querySelector(".vendor-image-clear");
-                        if (!existingClear) {
-                            const btn = document.createElement("button");
-                            btn.type = "button";
-                            btn.className = "config-btn icon-only vendor-image-clear";
-                            btn.title = "Clear image";
-                            btn.style.color = "#ff9999";
-                            btn.innerHTML = '<i class="fas fa-times"></i>';
-                            pathInput?.parentElement?.appendChild(btn);
-                            btn.addEventListener("click", async () => {
-                                pathInput.value = "";
-                                const previewEl = html.querySelector(".vendor-image-preview");
-                                if (previewEl) previewEl.remove();
-                                btn.remove();
-                                await game.settings.set(MODULE_ID, "vendorImage", "");
-                            });
-                        }
+            const pathInput = html.querySelector(".vendor-image-path");
+            const FilePickerClass = foundry.applications.apps.FilePicker.implementation ?? foundry.applications.apps.FilePicker;
+            const picker = new FilePickerClass({
+                type: "image",
+                current: pathInput?.value ?? "",
+                callback: (path) => {
+                    if (pathInput) {
+                        pathInput.value = path;
+                        pathInput.dispatchEvent(new Event("input", { bubbles: true }));
                     }
-                });
-                picker.render(true);
+                    let preview = html.querySelector(".vendor-image-preview");
+                    if (preview) {
+                        preview.src = path;
+                    } else {
+                        const img = document.createElement("img");
+                        img.className = "vendor-image-preview";
+                        img.src = path;
+                        img.alt = "Vendor Image";
+                        pathInput?.parentElement?.insertBefore(img, pathInput);
+                    }
+                    if (!html.querySelector(".vendor-image-clear")) {
+                        const btn = document.createElement("button");
+                        btn.type = "button";
+                        btn.className = "config-btn icon-only vendor-image-clear";
+                        btn.title = "Clear image";
+                        btn.style.color = "#ff9999";
+                        btn.innerHTML = '<i class="fas fa-times"></i>';
+                        pathInput?.parentElement?.appendChild(btn);
+                        btn.addEventListener("click", async () => {
+                            pathInput.value = "";
+                            html.querySelector(".vendor-image-preview")?.remove();
+                            btn.remove();
+                            await game.settings.set(MODULE_ID, "vendorImage", "");
+                        });
+                    }
+                }
             });
-        }
+            picker.render(true);
+        });
 
-        // Clear vendor image
         const clearBtn = html.querySelector(".vendor-image-clear");
-        if (clearBtn) {
-            clearBtn.addEventListener("click", async () => {
-                const pathInput = html.querySelector(".vendor-image-path");
-                if (pathInput) pathInput.value = "";
-                const preview = html.querySelector(".vendor-image-preview");
-                if (preview) preview.remove();
-                clearBtn.remove();
-                await game.settings.set(MODULE_ID, "vendorImage", "");
-            });
-        }
+        clearBtn?.addEventListener("click", async () => {
+            const pathInput = html.querySelector(".vendor-image-path");
+            if (pathInput) pathInput.value = "";
+            html.querySelector(".vendor-image-preview")?.remove();
+            clearBtn.remove();
+            await game.settings.set(MODULE_ID, "vendorImage", "");
+        });
 
-        // Initialize bulk checkbox states
         this._updateBulkCheckboxes(html);
     }
 
@@ -726,11 +666,9 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
         const index = await pack.getIndex();
         const typesInPack = new Set(index.map(entry => entry.type));
-
-        const validCategories = allCategories.filter(categoryKey => {
-            const expectedTypes = CATEGORY_ITEM_TYPES[categoryKey] || [];
-            return expectedTypes.some(t => typesInPack.has(t));
-        });
+        const validCategories = allCategories.filter(categoryKey =>
+            (CATEGORY_ITEM_TYPES[categoryKey] || []).some(t => typesInPack.has(t))
+        );
 
         this._updateCategorySelectOptions(categorySelect, validCategories, currentCategory);
     }
@@ -761,22 +699,19 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const colToggle = html.querySelector(`.bulk-col-toggle[data-rarity="${rarity}"]`);
             if (colToggle) {
                 const rarityCheckboxes = html.querySelectorAll(`.rarities-matrix input[name^="rarities."][name$=".${rarity}"]`);
-                const allChecked = rarityCheckboxes.length > 0
+                colToggle.checked = rarityCheckboxes.length > 0
                     && Array.from(rarityCheckboxes).every(cb => cb.checked);
-                colToggle.checked = allChecked;
             }
         }
     }
 
     _updateBulkRowCheckboxes(html) {
-        const rowToggles = html.querySelectorAll(".bulk-row-toggle");
-        rowToggles.forEach(toggle => {
+        html.querySelectorAll(".bulk-row-toggle").forEach(toggle => {
             const row = toggle.closest("tr");
             if (row) {
                 const rarityCheckboxes = row.querySelectorAll(".rarity-btn input[type='checkbox']");
-                const allChecked = rarityCheckboxes.length > 0
+                toggle.checked = rarityCheckboxes.length > 0
                     && Array.from(rarityCheckboxes).every(cb => cb.checked);
-                toggle.checked = allChecked;
             }
         });
     }
@@ -833,9 +768,9 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
             const totalEffectEl = totalCol?.querySelector(".vendor-relation-effect");
             if (totalEffectEl) {
-                const level = parseInt(relSelect?.value) || 0;
+                const level = parseInt(relSelect?.value, 10) || 0;
                 const pctInput = html.querySelector(`.vendor-relation-pct-input[data-level="${level}"]`);
-                const pct = pctInput ? (parseInt(pctInput.value) || 0) : 0;
+                const pct = pctInput ? _parseNonNegativeInt(pctInput.value, 0) : 0;
 
                 const combinedMultiplier = getRelationMultiplier(level, pct)
                     * getCharismaMultiplier(charismaValue, modifierPct);
@@ -846,23 +781,19 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
-    async _onOpenInstructions(event, target) {
+    async _onOpenInstructions() {
         const uuid = "Compendium.dnd5e-store.journals.JournalEntry.fIXCeXWeDbAu3uFg.JournalEntryPage.bbQY9zgHxE3hTplw";
         const page = await fromUuid(uuid);
-        if (page) {
-            const journal = page.parent;
-            if (journal) {
-                journal.sheet.render(true, { pageId: page.id });
-            }
+        if (page?.parent) {
+            page.parent.sheet.render(true, { pageId: page.id });
         } else {
             ui.notifications.warn("Instructions journal not found in the compendium.");
         }
     }
 
-    async _onAddCompendium(event, target) {
+    async _onAddCompendium() {
         const currentFormValues = [];
-        const packSelects = this.element.querySelectorAll("select[name^='customCompendiums.'][name$='.pack']");
-        packSelects.forEach((packSelect, index) => {
+        this.element.querySelectorAll("select[name^='customCompendiums.'][name$='.pack']").forEach((packSelect, index) => {
             const categorySelect = this.element.querySelector(`select[name='customCompendiums.${index}.category']`);
             currentFormValues.push({
                 pack: packSelect.value || "",
@@ -871,17 +802,14 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
 
         currentFormValues.push({ pack: "", category: "Magic & Loot" });
-
         await game.settings.set(MODULE_ID, "customCompendiums", currentFormValues);
         this.render();
     }
 
-    async _onRemoveCompendium(event, target) {
-        const idx = parseInt(target.dataset.index);
-
+    async _onRemoveCompendium(_event, target) {
+        const idx = parseInt(target.dataset.index, 10);
         const currentFormValues = [];
-        const packSelects = this.element.querySelectorAll("select[name^='customCompendiums.'][name$='.pack']");
-        packSelects.forEach((packSelect, index) => {
+        this.element.querySelectorAll("select[name^='customCompendiums.'][name$='.pack']").forEach((packSelect, index) => {
             const categorySelect = this.element.querySelector(`select[name='customCompendiums.${index}.category']`);
             currentFormValues.push({
                 pack: packSelect.value || "",
@@ -890,15 +818,13 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
 
         currentFormValues.splice(idx, 1);
-
         await game.settings.set(MODULE_ID, "customCompendiums", currentFormValues);
         this.render();
     }
 
-    async _onAddCustomTabCompendium(event, target) {
+    async _onAddCustomTabCompendium() {
         const currentFormValues = [];
-        const packSelects = this.element.querySelectorAll("select[name^='customTabCompendiums.']");
-        packSelects.forEach(select => {
+        this.element.querySelectorAll("select[name^='customTabCompendiums.']").forEach(select => {
             if (select.value) currentFormValues.push(select.value);
         });
         currentFormValues.push("");
@@ -906,11 +832,10 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    async _onRemoveCustomTabCompendium(event, target) {
-        const idx = parseInt(target.dataset.index);
+    async _onRemoveCustomTabCompendium(_event, target) {
+        const idx = parseInt(target.dataset.index, 10);
         const currentFormValues = [];
-        const packSelects = this.element.querySelectorAll("select[name^='customTabCompendiums.']");
-        packSelects.forEach(select => {
+        this.element.querySelectorAll("select[name^='customTabCompendiums.']").forEach(select => {
             currentFormValues.push(select.value || "");
         });
         currentFormValues.splice(idx, 1);
@@ -918,14 +843,12 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    async _onApplyStockDefaults(event, target) {
+    async _onApplyStockDefaults() {
         const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
         const hasPartyActor = !!(partyActorId && game.actors.get(partyActorId));
 
         if (!hasPartyActor) {
-            return ui.notifications.error(
-                "Configure a Group / Party Actor before managing stock."
-            );
+            return ui.notifications.error("Configure a Group / Party Actor before managing stock.");
         }
 
         const confirmed = await showStoreDialog({
@@ -948,10 +871,8 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 const match = input.name.match(/^stockDefaults\.(.+)\.([^.]+)$/);
                 if (match) {
                     const [, categoryKey, rarityKey] = match;
-                    if (!categoryDefaults[categoryKey]) {
-                        categoryDefaults[categoryKey] = {};
-                    }
-                    categoryDefaults[categoryKey][rarityKey] = parseInt(input.value) || 0;
+                    if (!categoryDefaults[categoryKey]) categoryDefaults[categoryKey] = {};
+                    categoryDefaults[categoryKey][rarityKey] = _parseNonNegativeInt(input.value, 0);
                 }
             });
 
@@ -972,8 +893,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const catalogEntries = [];
         const seenUuids = new Set();
 
-        const useDefaultCompendiums = game.settings.get(MODULE_ID, "useDefaultCompendiums");
-        if (useDefaultCompendiums) {
+        if (game.settings.get(MODULE_ID, "useDefaultCompendiums")) {
             for (const packId of [...new Set(getDefaultCompendiumPacks())]) {
                 const docs = await CompendiumCache.getPackDocuments(packId);
                 for (const doc of docs) {
@@ -994,7 +914,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             if (!custom?.pack || !custom?.category) continue;
             const docs = await CompendiumCache.getPackDocuments(custom.pack);
             for (const doc of docs) {
-                if (!_matchesCustomCategory(doc, custom.category)) continue;
+                if (!matchesCustomCategory(doc, custom.category)) continue;
                 if (seenUuids.has(doc.uuid)) continue;
                 seenUuids.add(doc.uuid);
                 catalogEntries.push({
@@ -1010,14 +930,12 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    async _onRestockAll(event, target) {
+    async _onRestockAll() {
         const partyActorId = game.settings.get(MODULE_ID, "partyActorId");
         const hasPartyActor = !!(partyActorId && game.actors.get(partyActorId));
 
         if (!hasPartyActor) {
-            return ui.notifications.error(
-                "Configure a Group / Party Actor before managing stock."
-            );
+            return ui.notifications.error("Configure a Group / Party Actor before managing stock.");
         }
 
         const confirmed = await showStoreDialog({
@@ -1036,7 +954,7 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
     }
 
-    async _updateSettings(event, form, formData) {
+    async _updateSettings(_event, _form, formData) {
         const expanded = foundry.utils.expandObject(formData.object);
 
         const allKeys = STANDARD_CATEGORIES.map(c => c.key);
@@ -1068,86 +986,85 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (expanded.singleCurrency) {
             await game.settings.set(MODULE_ID, "singleCurrency", expanded.singleCurrency);
         }
-        if (expanded.hasOwnProperty("includeElectrum")) {
+        if (Object.prototype.hasOwnProperty.call(expanded, "includeElectrum")) {
             await game.settings.set(MODULE_ID, "includeElectrum", Boolean(expanded.includeElectrum));
         }
-        if (expanded.hasOwnProperty("useRarityFallbackPrices")) {
+        if (Object.prototype.hasOwnProperty.call(expanded, "useRarityFallbackPrices")) {
             await game.settings.set(MODULE_ID, "useRarityFallbackPrices", Boolean(expanded.useRarityFallbackPrices));
         }
-        if (expanded.hasOwnProperty("stackPurchases")) {
+        if (Object.prototype.hasOwnProperty.call(expanded, "stackPurchases")) {
             await game.settings.set(MODULE_ID, "stackPurchases", Boolean(expanded.stackPurchases));
         }
-        if (expanded.hasOwnProperty("vendorGoldEnabled")) {
+        if (Object.prototype.hasOwnProperty.call(expanded, "vendorGoldEnabled")) {
             await game.settings.set(MODULE_ID, "vendorGoldEnabled", Boolean(expanded.vendorGoldEnabled));
         }
-        if (expanded.hasOwnProperty("vendorGoldReserve")) {
+        if (Object.prototype.hasOwnProperty.call(expanded, "vendorGoldReserve")) {
             const parsedReserve = parsePriceInput(expanded.vendorGoldReserve);
             if (parsedReserve !== null && parsedReserve >= 0) {
                 await game.settings.set(MODULE_ID, "vendorGoldReserve", parsedReserve);
             }
         }
 
-        await game.settings.set(MODULE_ID, "priceModifier", expanded.priceModifier);
+        await game.settings.set(MODULE_ID, "priceModifier", Number(expanded.priceModifier ?? 100));
 
         const epicLabelVal = (expanded.epicLabel || "Epic").slice(0, 15);
         await game.settings.set(MODULE_ID, "epicLabel", epicLabelVal);
         await game.settings.set(MODULE_ID, "epicIcon", expanded.epicIcon || "fa-star");
         await game.settings.set(MODULE_ID, "epicColor", expanded.epicColor || "#9b59b6");
         await game.settings.set(MODULE_ID, "epicEffect", expanded.epicEffect || "shine");
-        await game.settings.set(MODULE_ID, "saleDiscount", expanded.saleDiscount);
+        await game.settings.set(MODULE_ID, "saleDiscount", Number(expanded.saleDiscount ?? 10));
 
-        const sellRatioDecimal = expanded.sellRatioPercent / 100;
+        const sellRatioDecimal = Number(expanded.sellRatioPercent ?? 50) / 100;
         await game.settings.set(MODULE_ID, "sellRatio", sellRatioDecimal);
 
         await game.settings.set(MODULE_ID, "allowedRarities", expanded.rarities || {});
-
         await game.settings.set(MODULE_ID, "hiddenCategories", finalHiddenMap);
         await game.settings.set(MODULE_ID, "partyActorId", expanded.partyActorId);
 
         if (expanded.customCompendiums) {
-            const compendiumArray = Object.values(expanded.customCompendiums);
-            await game.settings.set(MODULE_ID, "customCompendiums", compendiumArray);
+            await game.settings.set(MODULE_ID, "customCompendiums", Object.values(expanded.customCompendiums));
         }
 
-        // Vendor settings + Linked NPC Actor flag sync
+        // Vendor settings + Linked NPC Actor flag sync (preserves flags owned by other profiles)
         await game.settings.set(MODULE_ID, "vendorName", expanded.vendorName || "");
         await game.settings.set(MODULE_ID, "vendorDescription", expanded.vendorDescription || "");
         await game.settings.set(MODULE_ID, "vendorImage", expanded.vendorImage || "");
 
         const prevVendorActorId = game.settings.get(MODULE_ID, "vendorActorId") || "";
         const nextVendorActorId = expanded.vendorActorId || "";
+        const activeProfile = game.settings.get(MODULE_ID, "currentProfile") || "Default";
         if (prevVendorActorId !== nextVendorActorId) {
             if (prevVendorActorId) {
                 const prevNpc = game.actors.get(prevVendorActorId);
-                if (prevNpc) await prevNpc.unsetFlag(MODULE_ID, "profileName").catch(() => {});
+                if (prevNpc && prevNpc.getFlag(MODULE_ID, "profileName") === activeProfile) {
+                    await prevNpc.unsetFlag(MODULE_ID, "profileName").catch(() => {});
+                }
             }
             if (nextVendorActorId) {
                 const nextNpc = game.actors.get(nextVendorActorId);
-                const activeProfile = game.settings.get(MODULE_ID, "currentProfile") || "Default";
                 if (nextNpc) await nextNpc.setFlag(MODULE_ID, "profileName", activeProfile).catch(() => {});
             }
             await game.settings.set(MODULE_ID, "vendorActorId", nextVendorActorId);
         } else if (nextVendorActorId) {
             const npc = game.actors.get(nextVendorActorId);
-            const activeProfile = game.settings.get(MODULE_ID, "currentProfile") || "Default";
             if (npc && npc.getFlag(MODULE_ID, "profileName") !== activeProfile) {
                 await npc.setFlag(MODULE_ID, "profileName", activeProfile).catch(() => {});
             }
         }
 
         const relationLevels = {
-            "-2": parseInt(expanded.vendorRelationLevels?.["-2"]) || 25,
-            "-1": parseInt(expanded.vendorRelationLevels?.["-1"]) || 10,
+            "-2": _parseNonNegativeInt(expanded.vendorRelationLevels?.["-2"], 25),
+            "-1": _parseNonNegativeInt(expanded.vendorRelationLevels?.["-1"], 10),
             "0": 0,
-            "1":  parseInt(expanded.vendorRelationLevels?.["1"])  || 10,
-            "2":  parseInt(expanded.vendorRelationLevels?.["2"])  || 25
+            "1":  _parseNonNegativeInt(expanded.vendorRelationLevels?.["1"],  10),
+            "2":  _parseNonNegativeInt(expanded.vendorRelationLevels?.["2"],  25)
         };
         await game.settings.set(MODULE_ID, "vendorRelationLevels", relationLevels);
 
         const savedRelationships = {};
         if (expanded.vendorRelationships) {
             for (const [actorId, level] of Object.entries(expanded.vendorRelationships)) {
-                const numLevel = parseInt(level) ?? 0;
+                const numLevel = parseInt(level, 10) || 0;
                 if (!game.actors.get(actorId)) continue;
                 if (numLevel !== 0) savedRelationships[actorId] = numLevel;
             }
@@ -1158,12 +1075,15 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         await game.settings.set(MODULE_ID, "vendorCharismaEnabled", Boolean(expanded.vendorCharismaEnabled));
         const currentCharismaMod = game.settings.get(MODULE_ID, "vendorCharismaModifier") ?? 1.5;
         const charismaModVal = parseFloat(expanded.vendorCharismaModifier ?? currentCharismaMod);
-        await game.settings.set(MODULE_ID, "vendorCharismaModifier",
-            isNaN(charismaModVal) ? 1.5 : Math.max(0, charismaModVal));
+        await game.settings.set(
+            MODULE_ID,
+            "vendorCharismaModifier",
+            isNaN(charismaModVal) ? 1.5 : Math.max(0, charismaModVal)
+        );
         const charismaSource = expanded.vendorCharismaSource === "per" ? "per" : "cha";
         await game.settings.set(MODULE_ID, "vendorCharismaSource", charismaSource);
 
-        // Stock System Settings — Validate Group / Party Actor before enabling
+        // Stock & Negotiation Settings — Validate Group / Party Actor before enabling
         const partyActorId = expanded.partyActorId || game.settings.get(MODULE_ID, "partyActorId");
         const hasPartyActor = !!(partyActorId && game.actors.get(partyActorId));
 
@@ -1176,7 +1096,10 @@ export class StoreConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
 
         await game.settings.set(MODULE_ID, "stockEnabled", Boolean(expanded.stockEnabled));
-        await game.settings.set(MODULE_ID, "negotiationsEnabled", Boolean(expanded.negotiationsEnabled));
+        if (Object.prototype.hasOwnProperty.call(expanded, "showStockQuantity")) {
+            await game.settings.set(MODULE_ID, "showStockQuantity", Boolean(expanded.showStockQuantity));
+        }
+        await game.settings.set(MODULE_ID, "negotiationsEnabled", Boolean(expanded.negotiationsEnabled) && hasPartyActor);
 
         if (expanded.stockDefaults) {
             const actor = StockManager.getStoreActor();
